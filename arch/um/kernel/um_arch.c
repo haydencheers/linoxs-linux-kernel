@@ -22,7 +22,6 @@
 #include <linux/smp-internal.h>
 
 #include <asm/processor.h>
-#include <asm/cpufeature.h>
 #include <asm/sections.h>
 #include <asm/setup.h>
 #include <asm/text-patching.h>
@@ -64,7 +63,7 @@ static void __init add_arg(char *arg)
 struct cpuinfo_um boot_cpu_data = {
 	.loops_per_jiffy	= 0,
 	.cache_alignment	= L1_CACHE_BYTES,
-	.x86_capability		= { 0 }
+	.arch			= { }
 };
 
 EXPORT_SYMBOL(boot_cpu_data);
@@ -88,12 +87,14 @@ static int show_cpuinfo(struct seq_file *m, void *v)
 	seq_printf(m, "model name\t: UML\n");
 	seq_printf(m, "mode\t\t: skas\n");
 	seq_printf(m, "host\t\t: %s\n", host_info);
-	seq_printf(m, "fpu\t\t: %s\n", str_yes_no(cpu_has(&boot_cpu_data, X86_FEATURE_FPU)));
-	seq_printf(m, "flags\t\t:");
-	for (i = 0; i < 32*NCAPINTS; i++)
-		if (cpu_has(&boot_cpu_data, i) && (x86_cap_flags[i] != NULL))
-			seq_printf(m, " %s", x86_cap_flags[i]);
-	seq_printf(m, "\n");
+	/*
+	 * Everything above is the same on every host; everything the host CPU
+	 * actually determines is the subarch's business. x86 prints an "fpu"
+	 * line and a CPUID-derived "flags" list, arm64 prints a hwcap-derived
+	 * "Features" list -- both matching what that architecture's real
+	 * /proc/cpuinfo looks like, which is what guest userspace parses.
+	 */
+	arch_show_cpuinfo(m);
 	seq_printf(m, "cache_alignment\t: %d\n", boot_cpu_data.cache_alignment);
 	seq_printf(m, "bogomips\t: %lu.%02lu\n",
 		   loops_per_jiffy/(500000/HZ),
@@ -269,91 +270,6 @@ unsigned long brk_start;
 
 #define MIN_VMALLOC (32 * 1024 * 1024)
 
-static u64 __init read_xcr0(void)
-{
-	u32 a, b, c, d;
-
-	asm volatile("cpuid"
-		     : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
-		     : "a"(0), "c"(0));
-	if (a >= 1) { /* max_leaf >= 1 */
-		asm volatile("cpuid"
-			     : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
-			     : "a"(1), "c"(0));
-		if (c & (1 << 27)) { /* XSAVE enabled by OS */
-			asm volatile("xgetbv" : "=d"(d), "=a"(a) : "c"(0));
-			return ((u64)d << 32) | a;
-		}
-	}
-	return 0;
-}
-
-static void __init validate_and_set_cpu_cap(int cap, u64 xcr0)
-{
-	/*
-	 * Check for missing xstate features right away, so that there's no
-	 * perceived need for all optimized code in the kernel to do so.
-	 */
-	switch (cap) {
-	case X86_FEATURE_AVX:
-	case X86_FEATURE_AVX2:
-	case X86_FEATURE_AVX_VNNI:
-	case X86_FEATURE_FMA:
-	case X86_FEATURE_VAES:
-	case X86_FEATURE_VPCLMULQDQ:
-		if ((xcr0 & 0x7) != 0x7) {
-			static bool warned;
-
-			if (!warned) {
-				os_warn("Disabling AVX support due to missing xstate features\n");
-				warned = true;
-			}
-			return;
-		}
-		break;
-	case X86_FEATURE_AVX512F:
-	case X86_FEATURE_AVX512BW:
-	case X86_FEATURE_AVX512CD:
-	case X86_FEATURE_AVX512DQ:
-	case X86_FEATURE_AVX512ER:
-	case X86_FEATURE_AVX512IFMA:
-	case X86_FEATURE_AVX512PF:
-	case X86_FEATURE_AVX512VBMI:
-	case X86_FEATURE_AVX512VL:
-	case X86_FEATURE_AVX512_4FMAPS:
-	case X86_FEATURE_AVX512_4VNNIW:
-	case X86_FEATURE_AVX512_BF16:
-	case X86_FEATURE_AVX512_BITALG:
-	case X86_FEATURE_AVX512_FP16:
-	case X86_FEATURE_AVX512_VBMI2:
-	case X86_FEATURE_AVX512_VNNI:
-	case X86_FEATURE_AVX512_VP2INTERSECT:
-	case X86_FEATURE_AVX512_VPOPCNTDQ:
-		if ((xcr0 & 0xe7) != 0xe7) {
-			static bool warned;
-
-			if (!warned) {
-				os_warn("Disabling AVX-512 support due to missing xstate features\n");
-				warned = true;
-			}
-			return;
-		}
-		break;
-	}
-	set_cpu_cap(&boot_cpu_data, cap);
-}
-
-static void __init parse_host_cpu_flags(char *line)
-{
-	u64 xcr0 = read_xcr0();
-	int i;
-
-	for (i = 0; i < 32*NCAPINTS; i++) {
-		if ((x86_cap_flags[i] != NULL) && strstr(line, x86_cap_flags[i]))
-			validate_and_set_cpu_cap(i, xcr0);
-	}
-}
-
 static void __init parse_cache_line(char *line)
 {
 	long res;
@@ -368,6 +284,27 @@ static void __init parse_cache_line(char *line)
 		else
 			boot_cpu_data.cache_alignment = L1_CACHE_BYTES;
 	}
+}
+
+/*
+ * Called for every line of the *host's* /proc/cpuinfo. Returns non-zero once
+ * there is nothing left worth reading, so a host with many cores is not walked
+ * in full.
+ */
+static int __init parse_host_cpu_line(char *line)
+{
+	/*
+	 * "cache_alignment" is an x86-only field. Probing for it on every host is
+	 * harmless: where it is absent the L1_CACHE_BYTES default in
+	 * boot_cpu_data stands, which is what UML used before this was parsed at
+	 * all.
+	 */
+	if (strstr(line, "cache_alignment")) {
+		parse_cache_line(line);
+		return 0;
+	}
+
+	return arch_parse_host_cpu_flags(line);
 }
 
 static unsigned long __init get_top_address(char **envp)
@@ -426,7 +363,7 @@ void __init linux_main(int argc, char **argv, char **envp)
 	/* OS sanity checks that need to happen before the kernel runs */
 	os_early_checks();
 
-	get_host_cpu_features(parse_host_cpu_flags, parse_cache_line);
+	get_host_cpu_features(parse_host_cpu_line);
 
 	brk_start = (unsigned long) sbrk(0);
 
