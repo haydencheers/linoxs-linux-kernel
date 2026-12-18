@@ -77,7 +77,14 @@ vmlinux_link()
 	objs="${objs} .vmlinux.export.o"
 	objs="${objs} init/version-timestamp.o"
 
-	if [ "${SRCARCH}" = "um" ]; then
+	if [ "${SRCARCH}" = "um" ] && is_enabled CONFIG_UML_HOST_LINOXS; then
+		# linoxs: no libc is linked, so nothing to rename and no host
+		# libraries; CFLAGS_vmlinux carries the whole link mode.
+		wl=-Wl,
+		ld="${CC}"
+		ldflags="${CFLAGS_vmlinux}"
+		ldlibs=""
+	elif [ "${SRCARCH}" = "um" ]; then
 		# Rename the kernel symbols that the target libc also uses,
 		# before it gets a chance to bind to them. Doing it here rather
 		# than with -D during compilation keeps the preprocessor out of

@@ -74,6 +74,11 @@
   }
 
   . = ALIGN(4);
+#ifdef CONFIG_UML_HOST_LINOXS
+  /* The linoxs loader protects whole 16K host pages: keep this executable
+     run of sections off the pages of the writable ones around it. */
+  . = ALIGN(PAGE_SIZE);
+#endif
   .altinstructions : {
 	__alt_instructions = .;
 	*(.altinstructions)
@@ -83,6 +88,9 @@
   /* .exit.text is discard at runtime, not link time, to deal with references
      from .altinstructions and .eh_frame */
   .exit.text : { EXIT_TEXT }
+#ifdef CONFIG_UML_HOST_LINOXS
+  . = ALIGN(PAGE_SIZE);
+#endif
   .exit.data : { *(.exit.data) }
 
   .preinit_array : {

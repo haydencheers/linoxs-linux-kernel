@@ -143,6 +143,19 @@ config SMP
 	  across different processes, but remains limited within threads
 	  of the same process in userspace.
 
+config UML_HOST_LINOXS
+	bool "Run under the linoxs macOS host"
+	depends on UML_ARM64 && !SMP
+	help
+	  Build the kernel as a position-independent ELF image with no libc,
+	  to be loaded by the linoxs host program on macOS. The host-side code
+	  in arch/um/os-Linux is not built; arch/um/os-linoxs calls the host
+	  through a table of functions instead (linoxs docs/decisions 0003 and
+	  0004). The stub process used for userspace is not built either: in
+	  this mode userspace runs under Hypervisor.framework.
+
+	  If unsure, say N.
+
 config NR_CPUS_RANGE_BEGIN
 	int
 	default 1 if !SMP

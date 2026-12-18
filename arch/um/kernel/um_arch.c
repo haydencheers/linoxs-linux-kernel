@@ -317,6 +317,19 @@ static int __init parse_host_cpu_line(char *line)
  */
 #define UM_ADDR_TAG_MASK	((1UL << 56) - 1)
 
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <linoxs/os_linoxs.h>
+
+/*
+ * linoxs: the host loader reserves one address range for the kernel image,
+ * physical memory and vmalloc, and says where it ends. The host stack says
+ * nothing useful about that range.
+ */
+static unsigned long __init get_top_address(char **envp)
+{
+	return os_top_address();
+}
+#else
 static unsigned long __init get_top_address(char **envp)
 {
 	unsigned long top_addr = (unsigned long) &top_addr & UM_ADDR_TAG_MASK;
@@ -332,6 +345,7 @@ static unsigned long __init get_top_address(char **envp)
 
 	return PAGE_ALIGN(top_addr + 1);
 }
+#endif
 
 int __init linux_main(int argc, char **argv, char **envp)
 {

@@ -29,6 +29,15 @@ obj-$(CONFIG_SMP) += smp.o
 
 USER_OBJS := config.o
 
+ifdef CONFIG_UML_HOST_LINOXS
+# No libc under the linoxs host: these files' few exit() calls go to the
+# host (arch/um/os-linoxs/libc.c). A function may not be called exit()
+# itself (scripts/check-function-names.sh), hence the rename.
+CFLAGS_um_arch.o += -Dexit=linoxs_exit
+CFLAGS_physmem.o += -Dexit=linoxs_exit
+CFLAGS_config.o += -Dexit=linoxs_exit
+endif
+
 include $(srctree)/arch/um/scripts/Makefile.rules
 
 targets := config.c config.tmp

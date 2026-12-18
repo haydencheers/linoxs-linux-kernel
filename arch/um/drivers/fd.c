@@ -11,11 +11,22 @@
 #include "chan_user.h"
 #include <os.h>
 #include <um_malloc.h>
+#ifdef CONFIG_UML_HOST_LINOXS
+/* linoxs: terminal state is the host's, saved opaquely (decision 0004). */
+#include <linoxs/os_linoxs.h>
+#define isatty(fd)		os_isatty(fd)
+#define tcgetattr(fd, tt)	os_tty_save(fd, tt, OS_TTY_STATE_SIZE)
+#define tcsetattr(fd, how, tt)	os_tty_restore(fd, tt, OS_TTY_STATE_SIZE)
+#endif
 
 struct fd_chan {
 	int fd;
 	int raw;
+#ifdef CONFIG_UML_HOST_LINOXS
+	char tt[OS_TTY_STATE_SIZE];
+#else
 	struct termios tt;
+#endif
 	char str[sizeof("1234567890\0")];
 };
 
@@ -31,7 +42,13 @@ static void *fd_init(char *str, int device, const struct chan_opts *opts)
 		return NULL;
 	}
 	str++;
+#ifdef CONFIG_UML_HOST_LINOXS
+	/* No libc: a decimal file descriptor number. */
+	for (n = 0, end = str; *end >= '0' && *end <= '9'; end++)
+		n = n * 10 + (*end - '0');
+#else
 	n = strtoul(str, &end, 0);
+#endif
 	if ((*end != '\0') || (end == str)) {
 		printk(UM_KERN_ERR "fd_init : couldn't parse file descriptor "
 		       "'%s'\n", str);
@@ -53,7 +70,11 @@ static int fd_open(int input, int output, int primary, void *d, char **dev_out)
 	int err;
 
 	if (data->raw && isatty(data->fd)) {
+#ifdef CONFIG_UML_HOST_LINOXS
+		err = tcgetattr(data->fd, data->tt);
+#else
 		CATCH_EINTR(err = tcgetattr(data->fd, &data->tt));
+#endif
 		if (err)
 			return err;
 
@@ -74,7 +95,11 @@ static void fd_close(int fd, void *d)
 	if (!data->raw || !isatty(fd))
 		return;
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	err = tcsetattr(fd, TCSAFLUSH, data->tt);
+#else
 	CATCH_EINTR(err = tcsetattr(fd, TCSAFLUSH, &data->tt));
+#endif
 	if (err)
 		printk(UM_KERN_ERR "Failed to restore terminal state - "
 		       "errno = %d\n", -err);

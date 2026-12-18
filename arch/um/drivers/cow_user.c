@@ -14,6 +14,9 @@
 #include <endian.h>
 #include "cow.h"
 #include "cow_sys.h"
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <os.h>
+#endif
 
 /*
  * arch/um/Makefile remaps strrchr to kernel_strrchr; call the kernel
@@ -149,6 +152,27 @@ void cow_sizes(int version, __u64 size, int sectorsize, int align,
 	}
 }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/*
+ * linoxs: no chdir/getcwd through the host yet, so backing files must be
+ * given as absolute paths.
+ */
+static int absolutize(char *to, int size, char *from)
+{
+	if (from[0] != '/') {
+		cow_printf("absolutize : backing file '%s' must be an absolute "
+			   "path under linoxs\n", from);
+		return -1;
+	}
+	if (strlen(from) + 1 > size) {
+		cow_printf("absolutize : unable to fit '%s' into %d chars\n",
+			   from, size);
+		return -1;
+	}
+	strcpy(to, from);
+	return 0;
+}
+#else
 static int absolutize(char *to, int size, char *from)
 {
 	char save_cwd[256], *slash;
@@ -199,6 +223,7 @@ static int absolutize(char *to, int size, char *from)
 	}
 	return 0;
 }
+#endif
 
 int write_cow_header(char *cow_file, int fd, char *backing_file,
 		     int sectorsize, int alignment, unsigned long long *size)
@@ -276,7 +301,11 @@ int file_reader(__u64 offset, char *buf, int len, void *arg)
 {
 	int fd = *((int *) arg);
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	return os_pread_file(fd, buf, len, offset);
+#else
 	return pread(fd, buf, len, offset);
+#endif
 }
 
 /* XXX Need to sanity-check the values read from the header */

@@ -45,4 +45,7 @@ EXPORT_SYMBOL(add_sigio_fd);
 EXPORT_SYMBOL(ignore_sigio_fd);
 EXPORT_SYMBOL(sigio_broken);
 
+#ifndef CONFIG_UML_HOST_LINOXS
+/* No libc in the image under the linoxs host. */
 EXPORT_SYMBOL(syscall);
+#endif

@@ -24,8 +24,12 @@ static int null_open(int input, int output, int primary, void *d,
 
 	*dev_out = NULL;
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	return os_open_file(DEV_NULL, of_rdwr(OPENFLAGS()), 0);
+#else
 	fd = open(DEV_NULL, O_RDWR);
 	return (fd < 0) ? -errno : fd;
+#endif
 }
 
 static int null_read(int fd, __u8 *c_out, void *unused)

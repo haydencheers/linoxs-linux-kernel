@@ -4,9 +4,14 @@
 #
 
 obj-y = bugs.o cpuinfo.o delay.o fault.o mem.o ptrace.o \
-	setjmp_aarch64.o signal.o stub_segv.o syscalls.o \
+	setjmp_aarch64.o signal.o syscalls.o \
 	sys_call_table.o sysrq.o tls.o \
-	subarch.o os-Linux/ vdso/
+	subarch.o vdso/
+# Under the linoxs host the stub process and the host mcontext code are not
+# used: the host fills uml_pt_regs itself (arch/um/os-linoxs).
+ifndef CONFIG_UML_HOST_LINOXS
+obj-y += stub_segv.o os-Linux/
+endif
 
 # Module loading is the parent architecture's, reused rather than reimplemented.
 # The relocation types, the PLT veneers and the immediate-field encoders are

@@ -110,6 +110,12 @@ KERNEL_DEFINES = $(strip -Derrno=kernel_errno -Dsigprocmask=kernel_sigprocmask \
 			 -Dmktime=kernel_mktime $(ARCH_KERNEL_DEFINES))
 KBUILD_CFLAGS += $(KERNEL_DEFINES)
 
+ifdef CONFIG_UML_HOST_LINOXS
+# macOS owns x18 and may clobber it at any time (linoxs decision 0003).
+KBUILD_CFLAGS += -ffixed-x18
+USER_CFLAGS += -ffixed-x18
+endif
+
 PHONY += linux
 
 all: linux
@@ -159,7 +165,18 @@ LD_FLAGS_CMDLINE = $(foreach opt,$(KBUILD_LDFLAGS) $(LDFLAGS_EXECSTACK),-Wl,$(op
 # scripts/link-vmlinux.sh links UML with "$(CC) $(CFLAGS_vmlinux)" rather than
 # with $(LD), so the compiler needs the target triple here too -- see the
 # USER_CFLAGS comment above for why KBUILD_CPPFLAGS does not reach this point.
+ifdef CONFIG_UML_HOST_LINOXS
+# linoxs: a static-pie image with no libc, loaded and relocated by the macOS
+# host. Objects stay -fno-PIE (arm64's small code model is PC-relative);
+# -z notext lets absolute pointers in text become run-time relocations,
+# which the loader applies before making text executable.
+export CFLAGS_vmlinux := $(filter --target=%,$(CLANG_FLAGS)) -nostdlib -static-pie -fuse-ld=lld \
+	-Wl,--no-dynamic-linker -Wl,-z,notext -Wl,-z,defs \
+	-Wl,-z,max-page-size=16384 -Wl,-z,separate-loadable-segments \
+	-Wl,-e,linoxs_kernel_entry $(LD_FLAGS_CMDLINE) $(CC_FLAGS_LTO)
+else
 export CFLAGS_vmlinux := $(filter --target=%,$(CLANG_FLAGS)) $(LINK-y) $(LINK_WRAPS) $(LD_FLAGS_CMDLINE) $(CC_FLAGS_LTO)
+endif
 
 # When cleaning we don't include .config, so we don't include
 # TT or skas makefiles and don't clean skas_ptregs.h.
