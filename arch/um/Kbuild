@@ -1,3 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
-obj-y += kernel/ drivers/ os-Linux/
+obj-y += kernel/ drivers/
+obj-$(CONFIG_UML_HOST_LINOXS) += os-linoxs/
+ifndef CONFIG_UML_HOST_LINOXS
+obj-y += os-Linux/
+endif

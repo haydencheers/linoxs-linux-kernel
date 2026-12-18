@@ -3,9 +3,11 @@
 # Copyright (C) 2002 - 2007 Jeff Dike (jdike@{addtoit,linux.intel}.com)
 #
 
-obj-y := stub.o process.o syscall.o \
-	 stub_exe_embed.o
+obj-y := process.o syscall.o
 obj-$(CONFIG_MMU) += mmu.o uaccess.o
+ifndef CONFIG_UML_HOST_LINOXS
+obj-y += stub.o stub_exe_embed.o
+endif
 ifneq ($(CONFIG_MMU),y)
 obj-y += nommu.o
 endif

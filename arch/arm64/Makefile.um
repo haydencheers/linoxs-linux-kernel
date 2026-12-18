@@ -10,7 +10,12 @@
 # address spaces under SKAS, so this only has to stay clear of the UML kernel's
 # own mappings of guest physical memory, which are placed above the binary.
 # 0x60000000 matches x86_64 UML and leaves the whole 48-bit VA space above it.
+ifdef CONFIG_UML_HOST_LINOXS
+# Position-independent image, relocated by the linoxs host loader.
+START := 0
+else
 START := 0x60000000
+endif
 
 ELF_ARCH	:= aarch64
 ELF_FORMAT	:= elf64-littleaarch64

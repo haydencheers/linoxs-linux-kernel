@@ -65,6 +65,19 @@ int start_io_thread(struct os_helper_thread **td_out, int *fd_out)
 	return err;
 }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/* linoxs: wait through the host (decision 0004 addendum). */
+#include <linoxs/os_linoxs.h>
+
+int ubd_read_poll(int timeout)
+{
+	return os_poll_fd(kernel_fd, 0, timeout);
+}
+int ubd_write_poll(int timeout)
+{
+	return os_poll_fd(kernel_fd, 1, timeout);
+}
+#else
 int ubd_read_poll(int timeout)
 {
 	kernel_pollfd.events = POLLIN;
@@ -75,4 +88,5 @@ int ubd_write_poll(int timeout)
 	kernel_pollfd.events = POLLOUT;
 	return poll(&kernel_pollfd, 1, timeout);
 }
+#endif
 

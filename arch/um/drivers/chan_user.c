@@ -3,6 +3,93 @@
  * Copyright (C) 2000 - 2007 Jeff Dike (jdike@{linux.intel,addtoit}.com)
  */
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/*
+ * linoxs: the generic channel operations through the host's downcalls
+ * (linoxs decision 0004 addendum) instead of libc. The host returns Linux
+ * errno values. SIGWINCH tracking (register_winch) is not available yet:
+ * window size is read when asked, not pushed on change.
+ */
+#include <errno.h>
+#include "chan_user.h"
+#include <os.h>
+#include <um_malloc.h>
+#include <linoxs/os_linoxs.h>
+
+void generic_close(int fd, void *unused)
+{
+	os_close_file(fd);
+}
+
+int generic_read(int fd, __u8 *c_out, void *unused)
+{
+	int n = os_read_file(fd, c_out, sizeof(*c_out));
+
+	if (n > 0)
+		return n;
+	else if (n == 0)
+		return -EIO;
+	else if (n == -EAGAIN)
+		return 0;
+	return n;
+}
+
+int generic_write(int fd, const __u8 *buf, size_t n, void *unused)
+{
+	int written = 0;
+	int err;
+
+	/* As below: one write, retried only if interrupted. */
+	do {
+		err = os_write_file(fd, buf + written, n - written);
+		if (err > 0) {
+			written += err;
+			continue;
+		}
+	} while (err == -EINTR);
+
+	if (written > 0)
+		return written;
+	else if (err == -EAGAIN)
+		return 0;
+	else if (err == 0)
+		return -EIO;
+	return err;
+}
+
+int generic_window_size(int fd, void *unused, unsigned short *rows_out,
+			unsigned short *cols_out)
+{
+	int rows, cols, ret;
+	int err = os_window_size(fd, &rows, &cols);
+
+	if (err < 0)
+		return err;
+
+	ret = ((*rows_out != rows) || (*cols_out != cols));
+
+	*rows_out = rows;
+	*cols_out = cols;
+
+	return ret;
+}
+
+void generic_free(void *data)
+{
+	kfree(data);
+}
+
+int generic_console_write(int fd, const char *buf, int n)
+{
+	return os_console_write(fd, buf, n);
+}
+
+void register_winch(int fd, struct tty_port *port)
+{
+}
+
+#else /* !CONFIG_UML_HOST_LINOXS */
+
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
@@ -321,3 +408,5 @@ void register_winch(int fd, struct tty_port *port)
 			       "synchronization byte, err = %d\n", errno);
 	}
 }
+
+#endif /* CONFIG_UML_HOST_LINOXS */
