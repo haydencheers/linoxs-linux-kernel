@@ -48,6 +48,14 @@ static void drop_pagecache_sb(struct super_block *sb, void *unused)
 	iput(toput_inode);
 }
 
+/* Let go of every file page that is clean and not mapped. */
+void drop_pagecache(void)
+{
+	lru_add_drain_all();
+	iterate_supers(drop_pagecache_sb, NULL);
+	count_vm_event(DROP_PAGECACHE);
+}
+
 static int drop_caches_sysctl_handler(const struct ctl_table *table, int write,
 		void *buffer, size_t *length, loff_t *ppos)
 {
@@ -59,11 +67,8 @@ static int drop_caches_sysctl_handler(const struct ctl_table *table, int write,
 	if (write) {
 		static int stfu;
 
-		if (sysctl_drop_caches & 1) {
-			lru_add_drain_all();
-			iterate_supers(drop_pagecache_sb, NULL);
-			count_vm_event(DROP_PAGECACHE);
-		}
+		if (sysctl_drop_caches & 1)
+			drop_pagecache();
 		if (sysctl_drop_caches & 2) {
 			drop_slab();
 			count_vm_event(DROP_SLAB);
