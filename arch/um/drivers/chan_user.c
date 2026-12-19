@@ -7,8 +7,9 @@
 /*
  * linoxs: the generic channel operations through the host's downcalls
  * (linoxs decision 0004 addendum) instead of libc. The host returns Linux
- * errno values. SIGWINCH tracking (register_winch) is not available yet:
- * window size is read when asked, not pushed on change.
+ * errno values. SIGWINCH tracking: the host's SIGWINCH handler writes a
+ * byte to a pipe (os_winch_fd) that register_winch watches; there is no
+ * helper thread.
  */
 #include <errno.h>
 #include "chan_user.h"
@@ -86,6 +87,18 @@ int generic_console_write(int fd, const char *buf, int n)
 
 void register_winch(int fd, struct tty_port *port)
 {
+	static int done;
+	int pipe_fd;
+
+	/* One pipe, so one watcher: the first terminal console (a second
+	 * one is rare, and would be left with the size it started with). */
+	if (done || !os_isatty(fd))
+		return;
+	pipe_fd = os_winch_fd();
+	if (pipe_fd < 0)
+		return;
+	done = 1;
+	register_winch_irq(pipe_fd, fd, -1, port, 0);
 }
 
 #else /* !CONFIG_UML_HOST_LINOXS */
