@@ -58,7 +58,12 @@ extern unsigned long task_size;
 extern unsigned long stacksizelim;
 
 #define STACK_ROOM	(stacksizelim)
+#ifdef CONFIG_GENERIC_GETTIMEOFDAY
+/* The vDSO page at the top, VDSO_NR_PAGES (4) of its data, and a gap. */
+#define STACK_TOP	(TASK_SIZE - 6 * PAGE_SIZE)
+#else
 #define STACK_TOP	(TASK_SIZE - 2 * PAGE_SIZE)
+#endif
 #define STACK_TOP_MAX	STACK_TOP
 
 /* This decides where the kernel will search for a free chunk of vm

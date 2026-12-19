@@ -12,8 +12,11 @@
 #include <linux/mm.h>
 #include <linux/init.h>
 #include <linux/binfmts.h>
+#include <linux/vdso_datastore.h>
+#include <vdso/datapage.h>
 #include <asm/page.h>
 #include <asm/elf.h>
+#include <asm/vdso.h>
 
 #include "vdso-offsets.h"
 
@@ -49,6 +52,12 @@ static int __init init_vdso(void)
 
 	copy_page(page_address(um_vdso), vdso_start);
 
+#ifdef CONFIG_GENERIC_GETTIMEOFDAY
+	/* STACK_TOP (asm/processor-generic.h) leaves room for these. */
+	BUILD_BUG_ON(VDSO_NR_PAGES != __VDSO_PAGES);
+	vdso_setup_data_pages();
+#endif
+
 	return 0;
 }
 subsys_initcall(init_vdso);
@@ -69,6 +78,13 @@ int arch_setup_additional_pages(struct linux_binprm *bprm, int uses_interp)
 				       VM_READ | VM_EXEC |
 				       VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC,
 				       &vdso_mapping);
+
+#ifdef CONFIG_GENERIC_GETTIMEOFDAY
+	/* The code finds its data relative to itself, right below. */
+	if (!IS_ERR(vma))
+		vma = vdso_install_vvar_mapping(mm, um_vdso_addr -
+						VDSO_NR_PAGES * PAGE_SIZE);
+#endif
 
 	mmap_write_unlock(mm);
 
