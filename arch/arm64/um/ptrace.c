@@ -192,6 +192,31 @@ static int system_call_set(struct task_struct *target,
 	return 0;
 }
 
+/* NT_ARM_TLS: debuggers and crash reporters find a thread's data with it. */
+static int tls_get(struct task_struct *target,
+		   const struct user_regset *regset,
+		   struct membuf to)
+{
+	return membuf_store(&to, task_pt_regs(target)->regs.gp[HOST_TLS]);
+}
+
+static int tls_set(struct task_struct *target,
+		   const struct user_regset *regset,
+		   unsigned int pos, unsigned int count,
+		   const void *kbuf, const void __user *ubuf)
+{
+	unsigned long tls = task_pt_regs(target)->regs.gp[HOST_TLS];
+	int ret;
+
+	ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, &tls, 0, -1);
+	if (ret)
+		return ret;
+
+	target->thread.arch.tp_value = tls;
+	task_pt_regs(target)->regs.gp[HOST_TLS] = tls;
+	return 0;
+}
+
 static struct user_regset uml_regsets[] __ro_after_init = {
 	[REGSET_GENERAL] = {
 		USER_REGSET_NOTE_TYPE(PRSTATUS),
@@ -221,6 +246,14 @@ static struct user_regset uml_regsets[] __ro_after_init = {
 		.align		= sizeof(int),
 		.regset_get	= system_call_get,
 		.set		= system_call_set,
+	},
+	[REGSET_TLS] = {
+		USER_REGSET_NOTE_TYPE(ARM_TLS),
+		.n		= 1,
+		.size		= sizeof(long),
+		.align		= sizeof(long),
+		.regset_get	= tls_get,
+		.set		= tls_set,
 	},
 };
 
