@@ -148,6 +148,7 @@ config UML_HOST_LINOXS
 	depends on UML_ARM64
 	select HAVE_GENERIC_VDSO
 	select GENERIC_GETTIMEOFDAY
+	select PAGE_REPORTING
 	help
 	  Build the kernel as a position-independent ELF image with no libc,
 	  to be loaded by the linoxs host program on macOS. The host-side code

@@ -119,5 +119,9 @@ int os_stream_accept(int fd);
 long os_stream_writev(int fd, const struct linoxs_iov *iov, int n);
 /* close a connection with a reset, so that the peer sees an error and not an end */
 void os_stream_abort(int fd);
+/* macOS may take these pages of physmem, which then read as zero or as before; they no longer count as ours; 0 or -errno */
+int os_memory_give(void *addr, unsigned long len);
+/* before pages given away are used again */
+void os_memory_take(void *addr, unsigned long len);
 
 #endif

@@ -90,6 +90,14 @@ extern unsigned long uml_physmem;
 
 #define virt_addr_valid(v) pfn_valid(phys_to_pfn(__pa(v)))
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/* os-linoxs/giveback.c: the Mac may have this memory, take it back first */
+struct page;
+void linoxs_take_back(struct page *page, unsigned int order);
+#define arch_alloc_page(page, order) linoxs_take_back(page, order)
+#define HAVE_ARCH_ALLOC_PAGE
+#endif
+
 #include <asm-generic/memory_model.h>
 #include <asm-generic/getorder.h>
 
