@@ -13,6 +13,7 @@
 #include <linux/jiffies.h>
 #include <linux/mm.h>
 #include <linux/sched.h>
+#include <linux/math64.h>
 #include <linux/spinlock.h>
 #include <linux/threads.h>
 #include <asm/irq.h>
@@ -23,6 +24,29 @@
 #include <linux/time-internal.h>
 #include <linux/um_timetravel.h>
 #include <shared/init.h>
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <linoxs/os_linoxs.h>
+#endif
+
+#if defined(CONFIG_UML_HOST_LINOXS) && !defined(CONFIG_UML_TIME_TRAVEL_SUPPORT)
+/*
+ * The real time. The generic version counts ticks: in steps of 10 ms the
+ * scheduler cannot tell who used the CPU, and a CPU that reads jiffies just
+ * before another one advances them misses a step and sees two later. Called
+ * from early boot on, first by the boot CPU alone.
+ */
+notrace unsigned long long sched_clock(void)
+{
+	static unsigned long long start __read_mostly;
+	static u32 mult __read_mostly;
+
+	if (unlikely(!mult)) {
+		start = os_counter();
+		mult = div64_u64((u64)NSEC_PER_SEC << 24, os_counter_hz());
+	}
+	return mul_u64_u32_shr(os_counter() - start, mult, 24);
+}
+#endif
 
 #ifdef CONFIG_UML_TIME_TRAVEL_SUPPORT
 #include <linux/sched/clock.h>
@@ -901,7 +925,11 @@ static u64 timer_read(struct clocksource *cs)
 		return time_travel_time / TIMER_MULTIPLIER;
 	}
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	return os_counter();
+#else
 	return os_nsecs() / TIMER_MULTIPLIER;
+#endif
 }
 
 static struct clocksource timer_clocksource = {
@@ -910,6 +938,10 @@ static struct clocksource timer_clocksource = {
 	.read		= timer_read,
 	.mask		= CLOCKSOURCE_MASK(64),
 	.flags		= CLOCK_SOURCE_IS_CONTINUOUS,
+#ifdef CONFIG_UML_HOST_LINOXS
+	/* os_counter() is what user space reads as CNTVCT_EL0. */
+	.vdso_clock_mode = VDSO_CLOCKMODE_ARCHTIMER,
+#endif
 };
 
 int um_setup_timer(void)
@@ -944,7 +976,11 @@ static void __init um_timer_init(void)
 		return;
 	}
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	err = clocksource_register_hz(&timer_clocksource, os_counter_hz());
+#else
 	err = clocksource_register_hz(&timer_clocksource, NSEC_PER_SEC/TIMER_MULTIPLIER);
+#endif
 	if (err) {
 		printk(KERN_ERR "clocksource_register_hz returned %d\n", err);
 		return;

@@ -4,6 +4,9 @@
 
 # Objects that go into the vDSO itself
 vobjs-y := vdso-note.o sigreturn.o
+vobjs-$(CONFIG_GENERIC_GETTIMEOFDAY) += vgettimeofday.o
+
+include $(srctree)/lib/vdso/Makefile.include
 
 # Objects linked into the UML kernel
 obj-y += vdso.o vma.o
@@ -35,7 +38,8 @@ quiet_cmd_vdso = VDSO    $@
       cmd_vdso = $(CC) -nostdlib -o $@ $(filter --target=%,$(CLANG_FLAGS)) \
 		       $(CC_FLAGS_LTO) $(VDSO_LDFLAGS) \
 		       $(VDSO_LDFLAGS_$(filter %.lds,$(^F))) \
-		       -Wl,-T,$(filter %.lds,$^) $(filter %.o,$^)
+		       -Wl,-T,$(filter %.lds,$^) $(filter %.o,$^); \
+		       $(cmd_vdso_check)
 
 $(obj)/vdso.so.dbg: $(obj)/vdso.lds $(vobjs) FORCE
 	$(call if_changed,vdso)
@@ -64,6 +68,12 @@ CFL := -fPIC -O2 -fasynchronous-unwind-tables -fno-stack-protector \
        $(filter -g%,$(KBUILD_CFLAGS))
 
 $(vobjs): KBUILD_CFLAGS += $(CFL)
+
+# The generic clock functions, compiled into vgettimeofday.o as on arm64.
+CFLAGS_vgettimeofday.o := -include $(c-gettimeofday-y) -DBUILD_VDSO \
+	-DDISABLE_BRANCH_PROFILING -fno-builtin -fno-common
+CFLAGS_REMOVE_vgettimeofday.o = -Wmissing-prototypes -Wmissing-declarations \
+	-pg -fprofile-arcs -ftest-coverage
 
 CFLAGS_REMOVE_vdso-note.o = -pg -fprofile-arcs -ftest-coverage
 CFLAGS_REMOVE_sigreturn.o = -pg -fprofile-arcs -ftest-coverage
