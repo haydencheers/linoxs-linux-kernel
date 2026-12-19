@@ -222,8 +222,11 @@ long strnlen_user(const char __user *str, long len)
 {
 	int count = 0, n;
 
+	/* 0 on a fault, as lib/strnlen_user.c documents: callers such as
+	 * strndup_user test for 0, and a negative "length" made them
+	 * kmalloc a huge buffer and fail with ENOMEM instead of EFAULT. */
 	if (!access_ok(str, 1))
-		return -EFAULT;
+		return 0;
 	n = buffer_op((unsigned long) str, len, 0, strnlen_chunk, &count);
 	if (n == 0)
 		return count + 1;
