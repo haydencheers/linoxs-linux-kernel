@@ -35,7 +35,7 @@ static inline unsigned long
 {
 	if (!task || task == current)
 		return segv_regs ? (unsigned long *)PT_REGS_SP(segv_regs) : current_sp();
-	return (unsigned long *)KSTK_ESP(task);
+	return (unsigned long *)KSTK_REG(task, HOST_SP);
 }
 
 void dump_trace(struct task_struct *tsk, const struct stacktrace_ops *ops, void *data);
