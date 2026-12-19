@@ -41,7 +41,7 @@
 /* eth0's address (guest/init), where a program in this machine listens. */
 #define GUEST_ADDR	0x0a00020f	/* 10.0.2.15 */
 
-#define MAX_PORTS	64
+#define MAX_PORTS	128
 #define EVENTS		32
 #define BUF_SIZE	(128 * 1024)
 #define BUF_ORDER	get_order(BUF_SIZE)
