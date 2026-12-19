@@ -868,6 +868,41 @@ void os_icache_sync(void *addr, unsigned long len)
 	linoxs_down->os_icache_sync(addr, len);
 }
 
+int os_evset_new(void)
+{
+	return linoxs_down->os_evset_new();
+}
+
+int os_evset_add(int set, int fd, void *data, int for_write)
+{
+	return linoxs_down->os_evset_add(set, fd, data, for_write);
+}
+
+void os_evset_del(int set, int fd)
+{
+	linoxs_down->os_evset_del(set, fd);
+}
+
+int os_evset_next(int set, unsigned long *data, int n)
+{
+	return linoxs_down->os_evset_next(set, data, n);
+}
+
+int os_stream_accept(int fd)
+{
+	return linoxs_down->os_stream_accept(fd);
+}
+
+long os_stream_writev(int fd, const struct linoxs_iov *iov, int n)
+{
+	return linoxs_down->os_stream_writev(fd, iov, n);
+}
+
+void os_stream_abort(int fd)
+{
+	linoxs_down->os_stream_abort(fd);
+}
+
 void os_info(const char *fmt, ...)
 {
 	char buf[1024];

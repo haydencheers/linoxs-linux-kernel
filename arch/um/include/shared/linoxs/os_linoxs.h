@@ -105,5 +105,19 @@ unsigned long os_cpu_tsd_offset(void);
 void os_cpu_park(void) __attribute__((noreturn));
 /* make code written at addr visible to instruction fetch on every CPU */
 void os_icache_sync(void *addr, unsigned long len);
+/* a set of fds to watch, itself an fd that is readable while events wait; or -errno */
+int os_evset_new(void);
+/* for_write 0: report under data (a multiple of 4) each time fd gets more to read or its end; 1: report once, when it is writable; 0 or -errno */
+int os_evset_add(int set, int fd, void *data, int for_write);
+/* stop watching fd */
+void os_evset_del(int set, int fd);
+/* take up to n waiting events without waiting: the address given to os_evset_add, plus 1 if it is writable, plus 2 if the end of its data has come; the number taken or -errno */
+int os_evset_next(int set, unsigned long *data, int n);
+/* accept a connection on a listening socket: a non-blocking fd, no SIGPIPE, no Nagle delay; or -errno */
+int os_stream_accept(int fd);
+/* writev; bytes written (maybe fewer) or -errno */
+long os_stream_writev(int fd, const struct linoxs_iov *iov, int n);
+/* close a connection with a reset, so that the peer sees an error and not an end */
+void os_stream_abort(int fd);
 
 #endif
