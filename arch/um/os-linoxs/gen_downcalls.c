@@ -918,6 +918,21 @@ int os_memory_pressure_fd(void)
 	return linoxs_down->os_memory_pressure_fd();
 }
 
+int os_watch_fd(void)
+{
+	return linoxs_down->os_watch_fd();
+}
+
+int os_watch_start(const char *path, unsigned int id)
+{
+	return linoxs_down->os_watch_start(path, id);
+}
+
+void os_watch_stop(unsigned int id)
+{
+	linoxs_down->os_watch_stop(id);
+}
+
 void os_info(const char *fmt, ...)
 {
 	char buf[1024];

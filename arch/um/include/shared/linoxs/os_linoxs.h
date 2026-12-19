@@ -125,5 +125,11 @@ int os_memory_give(void *addr, unsigned long len);
 void os_memory_take(void *addr, unsigned long len);
 /* read end (non-blocking) of a pipe that gets a byte when macOS is short of memory, or at SIGUSR1; -errno if none */
 int os_memory_pressure_fd(void);
+/* a datagram socket (non-blocking) that gets a struct linoxs_file_event and the path, relative to the folder and with its NUL, for each change; or -errno */
+int os_watch_fd(void);
+/* report under id what others than this process change in the folder path; 0 or -errno */
+int os_watch_start(const char *path, unsigned int id);
+/* no more of that */
+void os_watch_stop(unsigned int id);
 
 #endif
