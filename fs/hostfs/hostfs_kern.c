@@ -625,20 +625,22 @@ static int hostfs_inode_test(struct inode *inode, void *data)
 }
 
 /*
- * Take over the host's state, st, of an inode that we have. With pages in
- * the cache, what we wrote goes out first and st is read again, with writers
- * kept out: else a size from before our last write would cut the file short.
+ * Take over the host's state, st, of an inode that we have. For a file, what
+ * we wrote goes out first and st is read again, with writers kept out: else a
+ * size from before our last write would cut the file short.
  * If the contents changed there, drop the pages: as someone holds the inode,
  * they would stay.
  */
 static void hostfs_refresh(struct inode *inode, const char *name,
 			   struct hostfs_stat *st)
 {
-	bool cached = S_ISREG(inode->i_mode) && inode->i_mapping->nrpages;
+	bool file = S_ISREG(inode->i_mode);
 	struct timespec64 mtime;
 	bool other = false;
 
-	if (cached) {
+	if (file) {
+		/* A program may have written since the caller looked: look
+		 * again where none can, or its new size would be undone. */
 		inode_lock(inode);
 		filemap_write_and_wait(inode->i_mapping);
 		if (stat_file(name, st, -1) || !hostfs_inode_test(inode, st))
@@ -654,7 +656,7 @@ static void hostfs_refresh(struct inode *inode, const char *name,
 	if (other)
 		invalidate_inode_pages2(inode->i_mapping);
 out:
-	if (cached)
+	if (file)
 		inode_unlock(inode);
 }
 
