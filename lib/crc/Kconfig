@@ -66,6 +66,7 @@ config CRC32_ARCH
 	default y if ARM && KERNEL_MODE_NEON
 	default y if ARM64
 	default y if LOONGARCH && 64BIT
+	default y if UML_HOST_LINOXS
 	default y if MIPS && CPU_MIPSR6
 	default y if PPC64 && ALTIVEC
 	default y if RISCV && RISCV_ISA_ZBC
@@ -89,7 +90,7 @@ config CRC64_ARCH
 
 config CRC_OPTIMIZATIONS
 	bool "Enable optimized CRC implementations" if EXPERT
-	depends on !UML
+	depends on !UML || UML_HOST_LINOXS
 	default y
 	help
 	  Disabling this option reduces code size slightly by disabling the
