@@ -90,6 +90,10 @@ void handle_syscall(struct uml_pt_regs *r)
 			um_udelay(1);
 			schedule();
 		}
+	} else if (syscall >= 0) {
+		/* An unknown number fails as native's do_ni_syscall does;
+		 * on arm64 x0 still holds argument 1 here (no early seed). */
+		PT_REGS_SET_SYSCALL_RETURN(regs, -ENOSYS);
 	}
 
 out:
