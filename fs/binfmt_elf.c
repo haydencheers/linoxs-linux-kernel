@@ -829,6 +829,30 @@ static int parse_elf_properties(struct file *f, const struct elf_phdr *phdr,
 	return ret == -ENOENT ? 0 : ret;
 }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/*
+ * linoxs: a PT_LOAD whose p_vaddr and p_offset disagree modulo PAGE_SIZE
+ * cannot be mapped. Before the point of no return this fails exec with an
+ * error and a message; later it would be a silent SIGSEGV. On a 16 KiB
+ * kernel the usual cause is a program linked for 4 KiB pages
+ * (-z max-page-size=4096); see docs/m5-16k-compat.md.
+ */
+static bool linoxs_elf_misaligned(const char *what, const char *name,
+				  const struct elf_phdr *ph, int n)
+{
+	for (int i = 0; i < n; i++, ph++) {
+		if (ph->p_type == PT_LOAD &&
+		    ((ph->p_vaddr - ph->p_offset) & (PAGE_SIZE - 1))) {
+			pr_err_ratelimited("%s %s: segment %d not aligned to %lu-byte pages (p_align %llu); built for smaller pages?\n",
+					   what, name, i, PAGE_SIZE,
+					   (unsigned long long)ph->p_align);
+			return true;
+		}
+	}
+	return false;
+}
+#endif
+
 static int load_elf_binary(struct linux_binprm *bprm)
 {
 	struct file *interpreter = NULL; /* to shut gcc up */
@@ -994,6 +1018,18 @@ out_free_interp:
 				      elf_property_phdata, &arch_state);
 	if (retval)
 		goto out_free_dentry;
+
+#ifdef CONFIG_UML_HOST_LINOXS
+	retval = -ENOEXEC;
+	if (linoxs_elf_misaligned("exec", bprm->filename, elf_phdata,
+				  elf_ex->e_phnum))
+		goto out_free_dentry;
+	retval = -ELIBBAD;
+	if (interpreter &&
+	    linoxs_elf_misaligned("interpreter of", bprm->filename,
+				  interp_elf_phdata, interp_elf_ex->e_phnum))
+		goto out_free_dentry;
+#endif
 
 	/*
 	 * Allow arch code to reject the ELF at this point, whilst it's
