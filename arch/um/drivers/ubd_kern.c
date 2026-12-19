@@ -46,6 +46,9 @@
 
 /* Max request size is determined by sector mask - 32K */
 #define UBD_MAX_REQUEST (8 * sizeof(long))
+/* Discards and zeroing carry no data; without a COW file nothing limits
+ * them but the host call's int length. 256 MB. */
+#define UBD_MAX_EMPTY_REQUEST (256 << (20 - SECTOR_SHIFT))
 
 struct io_desc {
 	char *buffer;
@@ -843,8 +846,11 @@ static int ubd_add(int n, char **error_out)
 	if (ubd_dev->cow.file)
 		lim.max_hw_sectors = 8 * sizeof(long);
 	if (!ubd_dev->no_trim) {
-		lim.max_hw_discard_sectors = UBD_MAX_REQUEST;
-		lim.max_write_zeroes_sectors = UBD_MAX_REQUEST;
+		unsigned int max = ubd_dev->cow.file ? UBD_MAX_REQUEST :
+						       UBD_MAX_EMPTY_REQUEST;
+
+		lim.max_hw_discard_sectors = max;
+		lim.max_write_zeroes_sectors = max;
 	}
 
 	err = ubd_file_size(ubd_dev, &ubd_dev->size);
@@ -1409,6 +1415,8 @@ static void do_io(struct io_thread_req *req, struct io_desc *desc)
 	char *buf = NULL;
 	unsigned long len;
 	int n, nsectors, start, end, bit;
+	/* no COW file: one file, and no meaning in sector_mask */
+	bool whole = req->fds[0] == req->fds[1];
 	__u64 off;
 
 	/* FLUSH is really a special case, we cannot "case" it with others */
@@ -1424,6 +1432,8 @@ static void do_io(struct io_thread_req *req, struct io_desc *desc)
 	do {
 		bit = ubd_test_bit(start, (unsigned char *) &desc->sector_mask);
 		end = start;
+		if (whole)
+			end = nsectors;
 		while((end < nsectors) &&
 		      (ubd_test_bit(end, (unsigned char *) &desc->sector_mask) == bit))
 			end++;
