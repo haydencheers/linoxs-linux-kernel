@@ -403,8 +403,7 @@ int handle_page_fault(unsigned long address, unsigned long ip,
 {
 	struct mm_struct *mm = current->mm;
 	struct vm_area_struct *vma;
-	pmd_t *pmd;
-	pte_t *pte;
+	vm_fault_t fault;
 	int err = -EFAULT;
 	unsigned int flags = FAULT_FLAG_DEFAULT;
 
@@ -435,38 +434,37 @@ retry:
 			goto out;
 	}
 
-	do {
-		vm_fault_t fault;
+	fault = handle_mm_fault(vma, address, flags, NULL);
 
-		fault = handle_mm_fault(vma, address, flags, NULL);
+	if ((fault & VM_FAULT_RETRY) && fatal_signal_pending(current))
+		goto out_nosemaphore;
 
-		if ((fault & VM_FAULT_RETRY) && fatal_signal_pending(current))
-			goto out_nosemaphore;
+	/* The fault is fully completed (including releasing mmap lock) */
+	if (fault & VM_FAULT_COMPLETED)
+		return 0;
 
-		/* The fault is fully completed (including releasing mmap lock) */
-		if (fault & VM_FAULT_COMPLETED)
-			return 0;
-
-		if (unlikely(fault & VM_FAULT_ERROR)) {
-			if (fault & VM_FAULT_OOM) {
-				goto out_of_memory;
-			} else if (fault & VM_FAULT_SIGSEGV) {
-				goto out;
-			} else if (fault & VM_FAULT_SIGBUS) {
-				err = -EACCES;
-				goto out;
-			}
-			BUG();
+	if (unlikely(fault & VM_FAULT_ERROR)) {
+		if (fault & VM_FAULT_OOM) {
+			goto out_of_memory;
+		} else if (fault & VM_FAULT_SIGSEGV) {
+			goto out;
+		} else if (fault & VM_FAULT_SIGBUS) {
+			err = -EACCES;
+			goto out;
 		}
-		if (fault & VM_FAULT_RETRY) {
-			flags |= FAULT_FLAG_TRIED;
+		BUG();
+	}
+	if (fault & VM_FAULT_RETRY) {
+		flags |= FAULT_FLAG_TRIED;
 
-			goto retry;
-		}
+		goto retry;
+	}
 
-		pmd = pmd_off(mm, address);
-		pte = pte_offset_kernel(pmd, address);
-	} while (!pte_present(*pte));
+	/*
+	 * Not "until the entry is there": another CPU may have taken it, or
+	 * the page table itself, away again by now. Whoever needs the page
+	 * looks again and comes back.
+	 */
 	err = 0;
 
 	/*

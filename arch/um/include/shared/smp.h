@@ -15,7 +15,17 @@ void um_ncpus_init(void);
  */
 static inline void um_ncpus_force_up(void) { uml_ncpus = 1; }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <linoxs/cpu.h>
+
+/* Asked for constantly (get_current), so read without a call. */
+static inline __attribute__((always_inline)) int uml_curr_cpu(void)
+{
+	return linoxs_this()->cpu;
+}
+#else
 int uml_curr_cpu(void);
+#endif
 void uml_start_secondary(void *opaque);
 void uml_ipi_handler(int vector);
 

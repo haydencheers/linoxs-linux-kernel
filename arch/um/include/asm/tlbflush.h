@@ -32,6 +32,62 @@
 
 extern int um_tlb_sync(struct mm_struct *mm);
 
+#ifdef CONFIG_UML_HOST_LINOXS
+struct um_cpu_mm {
+	struct mm_struct *user_mm;	/* running programs of this mm */
+	struct mm_struct *access_mm;	/* the kernel copies from or to it */
+} ____cacheline_aligned_in_smp;
+extern struct um_cpu_mm um_cpu_mm[NR_CPUS];
+extern void um_tlb_shootdown(struct mm_struct *mm);
+
+/* From before um_tlb_sync until the vCPU is back; does not sleep between. */
+static inline void um_enter_user_mm(struct mm_struct *mm)
+{
+	WRITE_ONCE(um_cpu_mm[raw_smp_processor_id()].user_mm, mm);
+	smp_mb();	/* pairs with um_tlb_shootdown */
+}
+
+static inline void um_leave_user_mm(void)
+{
+	smp_store_release(&um_cpu_mm[raw_smp_processor_id()].user_mm, NULL);
+}
+
+/*
+ * Around a page table lookup and the use of the page found: the page stays
+ * mapped and allocated until um_user_access_end. No sleeping between. An
+ * interrupt may nest one inside another, hence the saved value.
+ */
+static inline struct mm_struct *um_user_access_begin(struct mm_struct *mm)
+{
+	struct um_cpu_mm *c;
+	struct mm_struct *old;
+
+	preempt_disable();
+	c = &um_cpu_mm[raw_smp_processor_id()];
+	old = c->access_mm;
+	WRITE_ONCE(c->access_mm, mm);
+	smp_mb();	/* pairs with um_tlb_shootdown */
+	return old;
+}
+
+static inline void um_user_access_end(struct mm_struct *old)
+{
+	smp_store_release(&um_cpu_mm[raw_smp_processor_id()].access_mm, old);
+	preempt_enable();
+}
+#else
+static inline void um_tlb_shootdown(struct mm_struct *mm) { }
+static inline struct mm_struct *um_user_access_begin(struct mm_struct *mm)
+{
+	preempt_disable();
+	return NULL;
+}
+static inline void um_user_access_end(struct mm_struct *old)
+{
+	preempt_enable();
+}
+#endif
+
 extern void flush_tlb_all(void);
 extern void flush_tlb_mm(struct mm_struct *mm);
 
@@ -39,12 +95,14 @@ static inline void flush_tlb_page(struct vm_area_struct *vma,
 				  unsigned long address)
 {
 	um_tlb_mark_sync(vma->vm_mm, address, address + PAGE_SIZE);
+	um_tlb_shootdown(vma->vm_mm);
 }
 
 static inline void flush_tlb_range(struct vm_area_struct *vma,
 				   unsigned long start, unsigned long end)
 {
 	um_tlb_mark_sync(vma->vm_mm, start, end);
+	um_tlb_shootdown(vma->vm_mm);
 }
 
 static inline void flush_tlb_kernel_range(unsigned long start,

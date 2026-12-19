@@ -42,10 +42,12 @@ extern void um_trace_signals_on(void);
 extern void uml_cleanup(void);
 extern int uml_exitcode;
 extern void uml_finishsetup(void);
+extern void uml_ipi_handler(int vector);
 extern void *uml_kmalloc(int size, int flags);
 int uml_need_resched(void);
 extern unsigned long uml_physmem;
 extern void uml_pm_wake(void);
+extern void uml_start_secondary(void *opaque);
 extern void unblock_signals_trace(void);
 extern void winch(int sig, struct siginfo *si, struct uml_pt_regs *regs, void *mc);
 
@@ -84,10 +86,12 @@ const struct linoxs_upcalls linoxs_upcalls = {
 	.uml_cleanup = (__typeof__(((struct linoxs_upcalls *)0)->uml_cleanup))uml_cleanup,
 	.uml_exitcode = &uml_exitcode,
 	.uml_finishsetup = (__typeof__(((struct linoxs_upcalls *)0)->uml_finishsetup))uml_finishsetup,
+	.uml_ipi_handler = (__typeof__(((struct linoxs_upcalls *)0)->uml_ipi_handler))uml_ipi_handler,
 	.uml_kmalloc = (__typeof__(((struct linoxs_upcalls *)0)->uml_kmalloc))uml_kmalloc,
 	.uml_need_resched = (__typeof__(((struct linoxs_upcalls *)0)->uml_need_resched))uml_need_resched,
 	.uml_physmem = &uml_physmem,
 	.uml_pm_wake = (__typeof__(((struct linoxs_upcalls *)0)->uml_pm_wake))uml_pm_wake,
+	.uml_start_secondary = (__typeof__(((struct linoxs_upcalls *)0)->uml_start_secondary))uml_start_secondary,
 	.unblock_signals_trace = (__typeof__(((struct linoxs_upcalls *)0)->unblock_signals_trace))unblock_signals_trace,
 	.vfree = (__typeof__(((struct linoxs_upcalls *)0)->vfree))vfree,
 	.vmalloc_noprof = (__typeof__(((struct linoxs_upcalls *)0)->vmalloc_noprof))vmalloc_noprof,

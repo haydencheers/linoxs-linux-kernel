@@ -10,6 +10,7 @@
 #include <linux/sched.h>
 #include <asm/current.h>
 #include <asm/page.h>
+#include <asm/tlbflush.h>
 #include <kern_util.h>
 #include <asm/futex.h>
 #include <os.h>
@@ -43,96 +44,111 @@ pte_t *virt_to_pte(struct mm_struct *mm, unsigned long addr)
 	return pte_offset_kernel(pmd, addr);
 }
 
-static pte_t *maybe_map(unsigned long virt, int is_write)
+/* The page at virt if the access is allowed as things are, else NULL. Only
+ * between um_user_access_begin and um_user_access_end. */
+static struct page *user_page(struct mm_struct *mm, unsigned long virt,
+			      int is_write)
 {
-	pte_t *pte = virt_to_pte(current->mm, virt);
-	int err, dummy_code;
+	pte_t *ptep = virt_to_pte(mm, virt), pte;
 
-	if ((pte == NULL) || !pte_present(*pte) ||
-	    (is_write && !pte_write(*pte))) {
-		err = handle_page_fault(virt, 0, is_write, 1, &dummy_code);
-		if (err)
-			return NULL;
-		pte = virt_to_pte(current->mm, virt);
-	}
-	if (!pte_present(*pte))
-		pte = NULL;
-
-	return pte;
+	if (!ptep)
+		return NULL;
+	pte = READ_ONCE(*ptep);
+	if (!pte_present(pte) || !pte_read(pte) ||
+	    (is_write && !(pte_write(pte) && pte_dirty(pte))))
+		return NULL;
+	return pte_page(pte);
 }
 
-static int do_op_one_page(unsigned long addr, int len, int is_write,
-		 int (*op)(unsigned long addr, int len, void *arg), void *arg)
+/*
+ * Find the page behind a user address and keep it there: on success the
+ * caller is in a um_user_access section (see asm/tlbflush.h) and must end it
+ * with um_user_access_end(*old). Another CPU may change the page table at any
+ * time, so the entry is read once, inside the section.
+ *
+ * For a write the entry must be dirty as well as writable: otherwise the
+ * kernel would believe the page unchanged and could drop what we write
+ * (MADV_FREE leaves such entries).
+ */
+static struct page *map_user_page(unsigned long virt, int is_write,
+				  struct mm_struct **old)
 {
+	struct mm_struct *mm = current->mm;
 	struct page *page;
-	pte_t *pte;
-	int n;
+	int dummy_code;
 
-	pte = maybe_map(addr, is_write);
-	if (pte == NULL)
-		return -1;
+	if (!mm)
+		return NULL;
+	for (;;) {
+		*old = um_user_access_begin(mm);
+		page = user_page(mm, virt, is_write);
+		if (page)
+			return page;
+		um_user_access_end(*old);
 
-	page = pte_page(*pte);
-#ifdef CONFIG_64BIT
-	pagefault_disable();
-	addr = (unsigned long) page_address(page) +
-		(addr & ~PAGE_MASK);
-#else
-	addr = (unsigned long) kmap_atomic(page) +
-		(addr & ~PAGE_MASK);
-#endif
-	n = (*op)(addr, len, arg);
-
-#ifdef CONFIG_64BIT
-	pagefault_enable();
-#else
-	kunmap_atomic((void *)addr);
-#endif
-
-	return n;
+		if (handle_page_fault(virt, 0, is_write, 1, &dummy_code))
+			return NULL;
+	}
 }
+
+/*
+ * One section (um_user_access_begin) for up to this many pages. Its barrier
+ * waits for all earlier stores, which after a page of copying takes longer
+ * than finding the next page. Other CPUs that unmap something of this mm
+ * wait for the end of the section, so it must not get long.
+ */
+#define PAGES_PER_SECTION	16
 
 static long buffer_op(unsigned long addr, int len, int is_write,
 		      int (*op)(unsigned long, int, void *), void *arg)
 {
-	long size, remain, n;
+	struct mm_struct *mm = current->mm, *old;
+	long remain = len;
+	int dummy_code;
 
-	size = min(PAGE_ALIGN(addr) - addr, (unsigned long) len);
-	remain = len;
+	if (!mm)
+		return remain;
 
-	n = do_op_one_page(addr, size, is_write, op, arg);
-	if (n != 0) {
-		remain = (n < 0 ? remain : 0);
-		goto out;
-	}
+	while (remain > 0) {
+		struct page *page = NULL;
+		int i;
 
-	addr += size;
-	remain -= size;
-	if (remain == 0)
-		goto out;
+		old = um_user_access_begin(mm);
+		for (i = 0; i < PAGES_PER_SECTION && remain > 0; i++) {
+			unsigned long size = min(PAGE_SIZE - offset_in_page(addr),
+						 (unsigned long) remain);
+			void *p;
+			int n;
 
-	while (addr < ((addr + remain) & PAGE_MASK)) {
-		n = do_op_one_page(addr, PAGE_SIZE, is_write, op, arg);
-		if (n != 0) {
-			remain = (n < 0 ? remain : 0);
-			goto out;
+			page = user_page(mm, addr, is_write);
+			if (!page)
+				break;
+#ifdef CONFIG_64BIT
+			pagefault_disable();
+			p = page_address(page);
+#else
+			p = kmap_atomic(page);
+#endif
+			n = (*op)((unsigned long) p + offset_in_page(addr),
+				  size, arg);
+#ifdef CONFIG_64BIT
+			pagefault_enable();
+#else
+			kunmap_atomic(p);
+#endif
+			if (n) {
+				um_user_access_end(old);
+				return n < 0 ? remain : 0;
+			}
+			addr += size;
+			remain -= size;
 		}
+		um_user_access_end(old);
 
-		addr += PAGE_SIZE;
-		remain -= PAGE_SIZE;
+		if (!page && handle_page_fault(addr, 0, is_write, 1, &dummy_code))
+			return remain;
 	}
-	if (remain == 0)
-		goto out;
-
-	n = do_op_one_page(addr, remain, is_write, op, arg);
-	if (n != 0) {
-		remain = (n < 0 ? remain : 0);
-		goto out;
-	}
-
 	return 0;
- out:
-	return remain;
 }
 
 static int copy_chunk_from_user(unsigned long from, int len, void *arg)
@@ -253,64 +269,40 @@ EXPORT_SYMBOL(strnlen_user);
 
 int arch_futex_atomic_op_inuser(int op, u32 oparg, int *oval, u32 __user *uaddr)
 {
-	int oldval, ret;
-	struct page *page;
 	unsigned long addr = (unsigned long) uaddr;
-	pte_t *pte;
+	struct mm_struct *old;
+	struct page *page;
+	atomic_t *v;
+	int ret = 0;
 
-	ret = -EFAULT;
 	if (!access_ok(uaddr, sizeof(*uaddr)))
 		return -EFAULT;
-	preempt_disable();
-	pte = maybe_map(addr, 1);
-	if (pte == NULL)
-		goto out_inuser;
+	page = map_user_page(addr, 1, &old);
+	if (!page)
+		return -EFAULT;
+	v = page_address(page) + offset_in_page(addr);
 
-	page = pte_page(*pte);
-#ifdef CONFIG_64BIT
-	pagefault_disable();
-	addr = (unsigned long) page_address(page) +
-			(((unsigned long) addr) & ~PAGE_MASK);
-#else
-	addr = (unsigned long) kmap_atomic(page) +
-		((unsigned long) addr & ~PAGE_MASK);
-#endif
-	uaddr = (u32 *) addr;
-	oldval = *uaddr;
-
-	ret = 0;
-
+	/* Atomic: programs on other CPUs use the same word. */
 	switch (op) {
 	case FUTEX_OP_SET:
-		*uaddr = oparg;
+		*oval = atomic_xchg(v, oparg);
 		break;
 	case FUTEX_OP_ADD:
-		*uaddr += oparg;
+		*oval = atomic_fetch_add(oparg, v);
 		break;
 	case FUTEX_OP_OR:
-		*uaddr |= oparg;
+		*oval = atomic_fetch_or(oparg, v);
 		break;
 	case FUTEX_OP_ANDN:
-		*uaddr &= ~oparg;
+		*oval = atomic_fetch_andnot(oparg, v);
 		break;
 	case FUTEX_OP_XOR:
-		*uaddr ^= oparg;
+		*oval = atomic_fetch_xor(oparg, v);
 		break;
 	default:
 		ret = -ENOSYS;
 	}
-#ifdef CONFIG_64BIT
-	pagefault_enable();
-#else
-	kunmap_atomic((void *)addr);
-#endif
-
-out_inuser:
-	preempt_enable();
-
-	if (ret == 0)
-		*oval = oldval;
-
+	um_user_access_end(old);
 	return ret;
 }
 EXPORT_SYMBOL(arch_futex_atomic_op_inuser);
@@ -333,39 +325,20 @@ EXPORT_SYMBOL(arch_futex_atomic_op_inuser);
 int futex_atomic_cmpxchg_inatomic(u32 *uval, u32 __user *uaddr,
 			      u32 oldval, u32 newval)
 {
+	struct mm_struct *old;
 	struct page *page;
-	pte_t *pte;
-	int ret = -EFAULT;
+	u32 *p;
 
 	if (!access_ok(uaddr, sizeof(*uaddr)))
 		return -EFAULT;
 
-	preempt_disable();
-	pte = maybe_map((unsigned long) uaddr, 1);
-	if (pte == NULL)
-		goto out_inatomic;
-
-	page = pte_page(*pte);
-#ifdef CONFIG_64BIT
-	pagefault_disable();
-	uaddr = page_address(page) + (((unsigned long) uaddr) & ~PAGE_MASK);
-#else
-	uaddr = kmap_atomic(page) + ((unsigned long) uaddr & ~PAGE_MASK);
-#endif
-
-	*uval = *uaddr;
-
-	ret = cmpxchg(uaddr, oldval, newval);
-
-#ifdef CONFIG_64BIT
-	pagefault_enable();
-#else
-	kunmap_atomic(uaddr);
-#endif
-	ret = 0;
-
-out_inatomic:
-	preempt_enable();
-	return ret;
+	page = map_user_page((unsigned long) uaddr, 1, &old);
+	if (!page)
+		return -EFAULT;
+	p = page_address(page) + offset_in_page(uaddr);
+	/* What the compare saw, not what was there a moment before. */
+	*uval = cmpxchg(p, oldval, newval);
+	um_user_access_end(old);
+	return 0;
 }
 EXPORT_SYMBOL(futex_atomic_cmpxchg_inatomic);

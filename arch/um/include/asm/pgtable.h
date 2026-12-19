@@ -80,13 +80,18 @@ extern pgd_t swapper_pg_dir[PTRS_PER_PGD];
 #define pmd_clear(xp)	do { pmd_val(*(xp)) = _PAGE_NEEDSYNC; } while (0)
 
 #define pmd_needsync(x)   (pmd_val(x) & _PAGE_NEEDSYNC)
-#define pmd_mkuptodate(x) (pmd_val(x) &= ~_PAGE_NEEDSYNC)
+/*
+ * Clearing "needs sync" must not undo a change another CPU makes at the same
+ * moment: um_tlb_sync runs without page_table_lock. If the entry is no longer
+ * what was synced, it stays marked.
+ */
+#define um_entry_synced(p, old)						\
+	((void)cmpxchg((unsigned long *)(p), (unsigned long)(old),	\
+		       (unsigned long)(old) & ~_PAGE_NEEDSYNC))
 
 #define pud_needsync(x)   (pud_val(x) & _PAGE_NEEDSYNC)
-#define pud_mkuptodate(x) (pud_val(x) &= ~_PAGE_NEEDSYNC)
 
 #define p4d_needsync(x)   (p4d_val(x) & _PAGE_NEEDSYNC)
-#define p4d_mkuptodate(x) (p4d_val(x) &= ~_PAGE_NEEDSYNC)
 
 #define pmd_pfn(pmd) (pmd_val(pmd) >> PAGE_SHIFT)
 #define pmd_page(pmd) phys_to_page(pmd_val(pmd) & PAGE_MASK)
@@ -203,13 +208,12 @@ static inline pte_t pte_mkneedsync(pte_t pte)
 
 static inline void set_pte(pte_t *pteptr, pte_t pteval)
 {
-	pte_copy(*pteptr, pteval);
-
 	/* If it's a swap entry, it needs to be marked _PAGE_NEEDSYNC so
 	 * update_pte_range knows to unmap it.
+	 *
+	 * One store: um_tlb_sync reads entries without page_table_lock.
 	 */
-
-	*pteptr = pte_mkneedsync(*pteptr);
+	WRITE_ONCE(*pteptr, pte_mkneedsync(pteval));
 }
 
 #define PFN_PTE_SHIFT		PAGE_SHIFT
@@ -247,6 +251,12 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
 
 	um_tlb_mark_sync(mm, addr, addr + length);
 }
+
+/*
+ * A fault on an entry that is already fine: another CPU fixed it. Its sync,
+ * or ours on the way back, makes the hardware agree.
+ */
+#define flush_tlb_fix_spurious_fault(vma, address, ptep) do { } while (0)
 
 #define __HAVE_ARCH_PTE_SAME
 static inline int pte_same(pte_t pte_a, pte_t pte_b)
