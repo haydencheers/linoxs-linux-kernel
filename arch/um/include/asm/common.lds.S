@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
+#ifndef SEG_ALIGN	/* dyn.lds.S defines it; 16 KiB: the macOS host page */
+#define SEG_ALIGN 16384
+#endif
 #include <asm-generic/vmlinux.lds.h>
 
 /*
@@ -77,7 +80,7 @@
 #ifdef CONFIG_UML_HOST_LINOXS
   /* The linoxs loader protects whole 16K host pages: keep this executable
      run of sections off the pages of the writable ones around it. */
-  . = ALIGN(PAGE_SIZE);
+  . = ALIGN(SEG_ALIGN);
 #endif
   .altinstructions : {
 	__alt_instructions = .;
@@ -89,7 +92,7 @@
      from .altinstructions and .eh_frame */
   .exit.text : { EXIT_TEXT }
 #ifdef CONFIG_UML_HOST_LINOXS
-  . = ALIGN(PAGE_SIZE);
+  . = ALIGN(SEG_ALIGN);
 #endif
   .exit.data : { *(.exit.data) }
 
