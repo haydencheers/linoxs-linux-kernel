@@ -18,7 +18,7 @@
 #ifndef LINOXS_HOSTABI_H
 #define LINOXS_HOSTABI_H
 
-#define LINOXS_HOSTABI_VERSION 9
+#define LINOXS_HOSTABI_VERSION 10
 
 /* Types from arch/um/include/shared; the host build provides the same
  * definitions (host/include/linoxs/um_types.h). */
@@ -248,6 +248,7 @@ struct linoxs_downcalls {
 	void (*os_stream_abort)(int fd);
 	int (*os_memory_give)(void *addr, unsigned long len);
 	void (*os_memory_take)(void *addr, unsigned long len);
+	int (*os_memory_pressure_fd)(void);
 };
 
 struct linoxs_upcalls {
@@ -298,7 +299,7 @@ struct linoxs_upcalls {
 };
 
 /* Both sides must agree on layout: every member is pointer-sized. */
-_Static_assert(sizeof(struct linoxs_downcalls) == 1464,
+_Static_assert(sizeof(struct linoxs_downcalls) == 1472,
 	       "linoxs_downcalls layout");
 _Static_assert(sizeof(struct linoxs_upcalls) == 352,
 	       "linoxs_upcalls layout");

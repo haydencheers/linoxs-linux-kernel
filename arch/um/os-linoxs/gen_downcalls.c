@@ -913,6 +913,11 @@ void os_memory_take(void *addr, unsigned long len)
 	linoxs_down->os_memory_take(addr, len);
 }
 
+int os_memory_pressure_fd(void)
+{
+	return linoxs_down->os_memory_pressure_fd();
+}
+
 void os_info(const char *fmt, ...)
 {
 	char buf[1024];

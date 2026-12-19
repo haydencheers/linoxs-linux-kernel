@@ -11,11 +11,24 @@
  * the page fault. So we remember what was given, per chunk, and look at
  * every allocation (arch_alloc_page, from post_alloc_hook): one bit to test.
  * Linux's PageReported flag cannot tell us, it goes when blocks merge.
+ *
+ * The file cache is not free memory, but the Mac has most of those files in
+ * its own cache too. So Linux lets go of the pages that are clean and not
+ * mapped when macOS is short of memory, and when the machine has done next
+ * to nothing for a while (idle_seconds, 0 for never). To read them again
+ * costs a copy from the Mac.
  */
 #include <linux/bitmap.h>
 #include <linux/init.h>
+#include <linux/interrupt.h>
+#include <linux/kernel_stat.h>
 #include <linux/log2.h>
 #include <linux/memblock.h>
+#include <linux/moduleparam.h>
+#include <linux/vmstat.h>
+#include <linux/workqueue.h>
+#include <irq_kern.h>
+#include <os.h>
 #include <linux/mm.h>
 #include <linux/page_reporting.h>
 #include <linux/scatterlist.h>
@@ -88,6 +101,75 @@ static struct page_reporting_dev_info giveback = {
 	.order = CHUNK_ORDER,
 };
 
+/* ---- the file cache ---- */
+
+#define LOOK_SECONDS	5
+/* Idle: less than 1% of one CPU in use. */
+#define BUSY_NS		(LOOK_SECONDS * (NSEC_PER_SEC / 100))
+/* Not worth it for less than this. */
+#define CACHE_MIN	(SZ_32M / PAGE_SIZE)
+
+static unsigned int idle_seconds = 60;
+module_param(idle_seconds, uint, 0644);
+
+static int pressure_fd = -1;
+
+static unsigned long cache_pages(void)
+{
+	long n = global_node_page_state(NR_FILE_PAGES) -
+		 global_node_page_state(NR_SHMEM) -
+		 global_node_page_state(NR_FILE_MAPPED) -
+		 global_node_page_state(NR_FILE_DIRTY);
+
+	return max(n, 0L);
+}
+
+static u64 busy_ns(void)
+{
+	u64 ns = 0;
+	int cpu;
+
+	for_each_possible_cpu(cpu) {
+		u64 *t = kcpustat_cpu(cpu).cpustat;
+
+		ns += t[CPUTIME_USER] + t[CPUTIME_NICE] + t[CPUTIME_SYSTEM] +
+		      t[CPUTIME_IRQ] + t[CPUTIME_SOFTIRQ];
+	}
+	return ns;
+}
+
+static void pressure_work(struct work_struct *w)
+{
+	drop_pagecache();
+}
+static DECLARE_WORK(pressure, pressure_work);
+
+static irqreturn_t pressure_irq(int irq, void *unused)
+{
+	char buf[16];
+
+	while (os_read_file(pressure_fd, buf, sizeof(buf)) > 0)
+		;
+	queue_work(system_unbound_wq, &pressure);
+	return IRQ_HANDLED;
+}
+
+static void idle_work(struct work_struct *w)
+{
+	static unsigned int idle_for;
+	static u64 last;
+	u64 now = busy_ns();
+
+	idle_for = now - last < BUSY_NS ? idle_for + LOOK_SECONDS : 0;
+	last = now;
+	if (idle_seconds && idle_for >= idle_seconds && cache_pages() > CACHE_MIN) {
+		drop_pagecache();
+		idle_for = 0;
+	}
+	queue_delayed_work(system_unbound_wq, to_delayed_work(w), LOOK_SECONDS * HZ);
+}
+static DECLARE_DELAYED_WORK(idle, idle_work);
+
 static int __init giveback_init(void)
 {
 	unsigned long chunks = DIV_ROUND_UP(PHYS_PFN(memblock_end_of_DRAM()), CHUNK_PAGES);
@@ -95,6 +177,12 @@ static int __init giveback_init(void)
 	WRITE_ONCE(given, bitmap_zalloc(chunks, GFP_KERNEL));
 	if (!given)
 		return -ENOMEM;
+	pressure_fd = os_memory_pressure_fd();
+	if (pressure_fd >= 0 &&
+	    um_request_irq(UM_IRQ_ALLOC, pressure_fd, IRQ_READ, pressure_irq, 0,
+			   "memory-pressure", &pressure) < 0)
+		pr_warn("linoxs: the Mac cannot tell us when it is short of memory\n");
+	queue_delayed_work(system_unbound_wq, &idle, LOOK_SECONDS * HZ);
 	return page_reporting_register(&giveback);
 }
 late_initcall(giveback_init);

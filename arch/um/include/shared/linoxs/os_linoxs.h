@@ -123,5 +123,7 @@ void os_stream_abort(int fd);
 int os_memory_give(void *addr, unsigned long len);
 /* before pages given away are used again */
 void os_memory_take(void *addr, unsigned long len);
+/* read end (non-blocking) of a pipe that gets a byte when macOS is short of memory, or at SIGUSR1; -errno if none */
+int os_memory_pressure_fd(void);
 
 #endif
