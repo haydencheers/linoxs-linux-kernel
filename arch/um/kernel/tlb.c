@@ -3,6 +3,13 @@
  * Copyright (C) 2000 - 2007 Jeff Dike (jdike@{addtoit,linux.intel}.com)
  */
 
+#include <linux/init.h>
+#include <linux/notifier.h>
+#include <linux/oom.h>
+#include <linux/ratelimit.h>
+#include <linux/rcupdate.h>
+#include <linux/sizes.h>
+#include <linux/swap.h>
 #include <linux/cacheflush.h>
 #include <linux/mm.h>
 #include <linux/module.h>
@@ -333,3 +340,43 @@ void flush_tlb_mm(struct mm_struct *mm)
 		um_tlb_mark_sync(mm, vma->vm_start, vma->vm_end);
 	um_tlb_shootdown(mm);
 }
+
+#ifdef CONFIG_UML_HOST_LINOXS
+/*
+ * Freed page tables wait for an RCU grace period, and a page table is 16 KiB
+ * here. A grace period needs every CPU, and a CPU is a thread that macOS may
+ * have put aside for a while, so a program that maps and unmaps quickly can
+ * have much of a small machine's memory waiting. Collect that before the
+ * kernel decides that it is out of memory and kills something.
+ */
+static int um_oom_collect(struct notifier_block *nb, unsigned long unused,
+			  void *freed)
+{
+	static struct ratelimit_state again =
+		RATELIMIT_STATE_INIT_FLAGS(again, 5 * HZ, 50,
+					   RATELIMIT_MSG_ON_RELEASE);
+	unsigned long before = nr_free_pages(), after;
+
+	rcu_barrier();
+	after = nr_free_pages();
+	/* Less than this is others' coming and going: no reason to go on. */
+	if (after > before + SZ_1M / PAGE_SIZE)
+		*(unsigned long *)freed += after - before;
+	/*
+	 * Or it came back just before we looked. Not without end: a request
+	 * for several pages in a row can fail with plenty free.
+	 */
+	else if (after > totalreserve_pages + SZ_2M / PAGE_SIZE &&
+		 __ratelimit(&again))
+		*(unsigned long *)freed += 1;
+	return NOTIFY_OK;
+}
+
+static struct notifier_block um_oom_nb = { .notifier_call = um_oom_collect };
+
+static int __init um_oom_init(void)
+{
+	return register_oom_notifier(&um_oom_nb);
+}
+device_initcall(um_oom_init);
+#endif
