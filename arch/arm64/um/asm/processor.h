@@ -40,8 +40,12 @@ static inline void arch_copy_thread(struct arch_thread *from,
 #define current_bp()						\
 	({ unsigned long bp; __asm__("mov %0, x29" : "=r" (bp)); bp; })
 
-#define KSTK_EIP(tsk) KSTK_REG(tsk, HOST_PC)
-#define KSTK_ESP(tsk) KSTK_REG(tsk, HOST_SP)
+/*
+ * Where the task is in user space, as on other architectures: seccomp gives
+ * it to filters and in SIGSYS. KSTK_REG() is about the kernel's own stack.
+ */
+#define KSTK_EIP(tsk) PT_REGS_IP(task_pt_regs(tsk))
+#define KSTK_ESP(tsk) PT_REGS_SP(task_pt_regs(tsk))
 #define KSTK_EBP(tsk) KSTK_REG(tsk, HOST_X29)
 
 #define ARCH_IS_STACKGROW(address) \
