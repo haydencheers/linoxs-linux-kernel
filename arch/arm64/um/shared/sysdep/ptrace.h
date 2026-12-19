@@ -64,8 +64,12 @@
  * number is already NO_SYSCALL, so that a tracer which skips the call without
  * setting x0 still gets an error rather than a stale argument
  * (arch/arm64/kernel/syscall.c). Match that.
+ *
+ * The number is compared as an int, as native's el0_svc_common takes it:
+ * glibc's syscall() zero-extends it (uxtw x8, w0), so syscall(-1) arrives
+ * as 0xffffffff, which native treats as NO_SYSCALL.
  */
-#define UM_SEED_ENOSYS_BEFORE_TRACE(r)	((long)UPT_SYSCALL_NR(r) < 0)
+#define UM_SEED_ENOSYS_BEFORE_TRACE(r)	((int)UPT_SYSCALL_NR(r) < 0)
 #define UPT_SYSCALL_ARG2(r) UPT_X(r, HOST_X1)
 #define UPT_SYSCALL_ARG3(r) UPT_X(r, HOST_X2)
 #define UPT_SYSCALL_ARG4(r) UPT_X(r, HOST_X3)
