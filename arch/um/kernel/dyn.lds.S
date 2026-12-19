@@ -12,19 +12,27 @@ VERSION {
   };
 }
 
+/* linoxs: W^X is applied per macOS host page (16 KiB), so executable
+ * sections start and end on one even when PAGE_SIZE is 4 KiB. */
+#ifdef CONFIG_UML_HOST_LINOXS
+#define SEG_ALIGN 16384
+#else
+#define SEG_ALIGN PAGE_SIZE
+#endif
+
 SECTIONS
 {
   PROVIDE (__executable_start = START);
   . = START + SIZEOF_HEADERS;
   .interp         : { *(.interp) }
   __binary_start = .;
-  . = ALIGN((1 << CONFIG_PAGE_SHIFT));		/* Init code and data */
+  . = ALIGN(SEG_ALIGN);		/* Init code and data */
   _text = .;
   __init_begin = .;
   INIT_TEXT_SECTION(PAGE_SIZE)
 
   init.data : { INIT_DATA }
-  . = ALIGN(PAGE_SIZE);
+  . = ALIGN(SEG_ALIGN);
   __init_end = .;
 
   /* Read-only sections, merged into text segment: */
@@ -85,9 +93,9 @@ SECTIONS
     /* .gnu.warning sections are handled specially by elf32.em.  */
     *(.gnu.warning)
 
-    . = ALIGN(PAGE_SIZE);
+    . = ALIGN(SEG_ALIGN);
   } =0x90909090
-  . = ALIGN(PAGE_SIZE);
+  . = ALIGN(SEG_ALIGN);
   .syscall_stub : {
 	__syscall_stub_start = .;
 	*(.__syscall_stub*)
