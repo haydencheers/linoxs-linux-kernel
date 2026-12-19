@@ -601,6 +601,26 @@ int get_pty(void)
 	return linoxs_down->get_pty();
 }
 
+void os_init_smp(void)
+{
+	linoxs_down->os_init_smp();
+}
+
+int os_start_cpu_thread(int cpu)
+{
+	return linoxs_down->os_start_cpu_thread(cpu);
+}
+
+void os_start_secondary(void *arg, jmp_buf *switch_buf)
+{
+	linoxs_down->os_start_secondary(arg, switch_buf);
+}
+
+int os_send_ipi(int cpu, int vector)
+{
+	return linoxs_down->os_send_ipi(cpu, vector);
+}
+
 int os_isatty(int fd)
 {
 	return linoxs_down->os_isatty(fd);
@@ -645,6 +665,207 @@ unsigned long os_brk_start(void)
 unsigned long os_top_address(void)
 {
 	return linoxs_down->os_top_address();
+}
+
+int os_vm_init(int phys_fd, unsigned long long phys_size)
+{
+	return linoxs_down->os_vm_init(phys_fd, phys_size);
+}
+
+int os_vm_as_create(void)
+{
+	return linoxs_down->os_vm_as_create();
+}
+
+int os_vm_map(int id, unsigned long virt, unsigned long len, int prot, unsigned long long phys)
+{
+	return linoxs_down->os_vm_map(id, virt, len, prot, phys);
+}
+
+int os_vm_unmap(int id, unsigned long virt, unsigned long len)
+{
+	return linoxs_down->os_vm_unmap(id, virt, len);
+}
+
+int os_vm_flush(int id, int others)
+{
+	return linoxs_down->os_vm_flush(id, others);
+}
+
+int os_vm_run(int id, struct uml_pt_regs *regs)
+{
+	return linoxs_down->os_vm_run(id, regs);
+}
+
+int stat_file(const char *path, struct hostfs_stat *p, int fd)
+{
+	return linoxs_down->stat_file(path, p, fd);
+}
+
+int access_file(char *path, int r, int w, int x)
+{
+	return linoxs_down->access_file(path, r, w, x);
+}
+
+int open_file(char *path, int r, int w, int append)
+{
+	return linoxs_down->open_file(path, r, w, append);
+}
+
+void *open_dir(char *path, int *err_out)
+{
+	return linoxs_down->open_dir(path, err_out);
+}
+
+void seek_dir(void *stream, unsigned long long pos)
+{
+	linoxs_down->seek_dir(stream, pos);
+}
+
+char *read_dir(void *stream, unsigned long long *pos_out, unsigned long long *ino_out, int *len_out, unsigned int *type_out)
+{
+	return linoxs_down->read_dir(stream, pos_out, ino_out, len_out, type_out);
+}
+
+void close_file(void *stream)
+{
+	linoxs_down->close_file(stream);
+}
+
+int replace_file(int oldfd, int fd)
+{
+	return linoxs_down->replace_file(oldfd, fd);
+}
+
+void close_dir(void *stream)
+{
+	linoxs_down->close_dir(stream);
+}
+
+int read_file(int fd, unsigned long long *offset, char *buf, int len)
+{
+	return linoxs_down->read_file(fd, offset, buf, len);
+}
+
+int write_file(int fd, unsigned long long *offset, const char *buf, int len)
+{
+	return linoxs_down->write_file(fd, offset, buf, len);
+}
+
+int lseek_file(int fd, long long offset, int whence)
+{
+	return linoxs_down->lseek_file(fd, offset, whence);
+}
+
+int fsync_file(int fd, int datasync)
+{
+	return linoxs_down->fsync_file(fd, datasync);
+}
+
+int file_create(char *name, int mode)
+{
+	return linoxs_down->file_create(name, mode);
+}
+
+int set_attr(const char *file, struct hostfs_iattr *attrs, int fd)
+{
+	return linoxs_down->set_attr(file, attrs, fd);
+}
+
+int make_symlink(const char *from, const char *to)
+{
+	return linoxs_down->make_symlink(from, to);
+}
+
+int unlink_file(const char *file)
+{
+	return linoxs_down->unlink_file(file);
+}
+
+int do_mkdir(const char *file, int mode)
+{
+	return linoxs_down->do_mkdir(file, mode);
+}
+
+int hostfs_do_rmdir(const char *file)
+{
+	return linoxs_down->hostfs_do_rmdir(file);
+}
+
+int do_mknod(const char *file, int mode, unsigned int major, unsigned int minor)
+{
+	return linoxs_down->do_mknod(file, mode, major, minor);
+}
+
+int link_file(const char *to, const char *from)
+{
+	return linoxs_down->link_file(to, from);
+}
+
+int hostfs_do_readlink(char *file, char *buf, int size)
+{
+	return linoxs_down->hostfs_do_readlink(file, buf, size);
+}
+
+int rename_file(char *from, char *to)
+{
+	return linoxs_down->rename_file(from, to);
+}
+
+int rename2_file(char *from, char *to, unsigned int flags)
+{
+	return linoxs_down->rename2_file(from, to, flags);
+}
+
+int do_statfs(char *root, long *bsize_out, long long *blocks_out, long long *bfree_out, long long *bavail_out, long long *files_out, long long *ffree_out, void *fsid_out, int fsid_size, long *namelen_out)
+{
+	return linoxs_down->do_statfs(root, bsize_out, blocks_out, bfree_out, bavail_out, files_out, ffree_out, fsid_out, fsid_size, namelen_out);
+}
+
+int os_fd_poll(int fd, int events)
+{
+	return linoxs_down->os_fd_poll(fd, events);
+}
+
+int os_host_signal_fd(void)
+{
+	return linoxs_down->os_host_signal_fd();
+}
+
+int os_winch_fd(void)
+{
+	return linoxs_down->os_winch_fd();
+}
+
+unsigned long os_cpu_hwcap(void)
+{
+	return linoxs_down->os_cpu_hwcap();
+}
+
+unsigned long long os_counter(void)
+{
+	return linoxs_down->os_counter();
+}
+
+unsigned long long os_counter_hz(void)
+{
+	return linoxs_down->os_counter_hz();
+}
+
+unsigned long os_cpu_tsd_offset(void)
+{
+	return linoxs_down->os_cpu_tsd_offset();
+}
+
+void os_cpu_park(void)
+{
+	linoxs_down->os_cpu_park();
+	__builtin_unreachable();
+}
+
+void os_icache_sync(void *addr, unsigned long len)
+{
+	linoxs_down->os_icache_sync(addr, len);
 }
 
 void os_info(const char *fmt, ...)

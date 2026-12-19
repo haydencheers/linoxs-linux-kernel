@@ -15,7 +15,25 @@
  */
 #include <asm/atomic_ll_sc.h>
 
+#ifdef CONFIG_UML_HOST_LINOXS
+/* Apple silicon only, which always has LSE: the same choice the other way. */
+#define __LSE_PREAMBLE	".arch_extension lse\n"
+
+#include <linux/compiler_types.h>
+#include <linux/export.h>
+#include <linux/stringify.h>
+#include <asm/atomic_lse.h>
+
+/* Padding to the other variant's length, for patching: not needed. */
+#ifndef __nops
+#define __nops(n)	""
+#endif
+
+#define __lse_ll_sc_body(op, ...)		__lse_##op(__VA_ARGS__)
+#define ARM64_LSE_ATOMIC_INSN(llsc, lse)	__LSE_PREAMBLE lse
+#else
 #define __lse_ll_sc_body(op, ...)		__ll_sc_##op(__VA_ARGS__)
 #define ARM64_LSE_ATOMIC_INSN(llsc, lse)	llsc
+#endif
 
 #endif	/* __ASM_LSE_H */

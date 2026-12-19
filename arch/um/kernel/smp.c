@@ -22,6 +22,9 @@
 #include <os.h>
 #include <skas.h>
 #include <smp.h>
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <linoxs/os_linoxs.h>
+#endif
 
 enum {
 	UML_IPI_RES = 0,
@@ -66,7 +69,8 @@ static void ipi_handler(int vector, struct uml_pt_regs *regs)
 
 	irq_enter();
 
-	if (current->mm)
+	/* linoxs: the signal that brought us here already stops the vCPU */
+	if (!IS_ENABLED(CONFIG_UML_HOST_LINOXS) && current->mm)
 		os_alarm_process(current_mm_id()->pid);
 
 	switch (vector) {
@@ -87,8 +91,12 @@ static void ipi_handler(int vector, struct uml_pt_regs *regs)
 
 	case UML_IPI_STOP:
 		set_cpu_online(cpu, false);
+#ifdef CONFIG_UML_HOST_LINOXS
+		os_cpu_park();
+#else
 		while (1)
 			pause();
+#endif
 		break;
 
 	default:
@@ -135,12 +143,22 @@ static int start_secondary(void *unused)
 	return 0;
 }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+void __init smp_prepare_boot_cpu(void)
+{
+	linoxs_this()->pcpu_offset = per_cpu_offset(0);
+}
+#endif
+
 void uml_start_secondary(void *opaque)
 {
 	int cpu = raw_smp_processor_id();
 	struct mm_struct *mm = &init_mm;
 	struct task_struct *idle;
 
+#ifdef CONFIG_UML_HOST_LINOXS
+	linoxs_this()->pcpu_offset = per_cpu_offset(cpu);
+#endif
 	stack_protections((unsigned long) &cpu_irqstacks[cpu]);
 	set_sigstack(&cpu_irqstacks[cpu], THREAD_SIZE);
 
@@ -282,4 +300,8 @@ __uml_setup("ncpus=", uml_ncpus_setup,
 "    the CONFIG_NR_CPUS option using --showconfig.\n\n"
 );
 
+#ifdef CONFIG_UML_HOST_LINOXS
+EXPORT_SYMBOL(linoxs_cpu_tsd_offset);
+#else
 EXPORT_SYMBOL(uml_curr_cpu);
+#endif

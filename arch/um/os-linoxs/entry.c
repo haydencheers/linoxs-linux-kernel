@@ -6,6 +6,7 @@
  * Afterwards the host calls linux_main() through the upcall table, exactly
  * as os-Linux/main.c does on Linux.
  */
+#include <linux/cache.h>
 #include <linux/kernel.h>
 #include <linux/panic.h>
 #include <linux/printk.h>
@@ -14,12 +15,16 @@
 extern const struct linoxs_downcalls *linoxs_down;
 extern const struct linoxs_upcalls linoxs_upcalls;
 
+/* Where uml_curr_cpu() finds the CPU number (shared/smp.h). */
+unsigned long linoxs_cpu_tsd_offset __ro_after_init;
+
 int linoxs_kernel_entry(const struct linoxs_downcalls *down,
 			const struct linoxs_upcalls **up_out)
 {
 	if (!down || down->version != LINOXS_HOSTABI_VERSION)
 		return -1;
 	linoxs_down = down;
+	linoxs_cpu_tsd_offset = down->os_cpu_tsd_offset();
 	*up_out = &linoxs_upcalls;
 	return 0;
 }

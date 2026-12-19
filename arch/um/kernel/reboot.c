@@ -3,6 +3,8 @@
  * Copyright (C) 2000 - 2007 Jeff Dike (jdike@{addtoit,linux.intel}.com)
  */
 
+#include <linux/delay.h>
+#include <linux/smp.h>
 #include <linux/sched/signal.h>
 #include <linux/sched/task.h>
 #include <linux/sched/mm.h>
@@ -17,7 +19,7 @@
 void (*pm_power_off)(void);
 EXPORT_SYMBOL(pm_power_off);
 
-static void kill_off_processes(void)
+static void __maybe_unused kill_off_processes(void)
 {
 	struct task_struct *p;
 	int pid;
@@ -40,7 +42,22 @@ void uml_cleanup(void)
 {
 	kmalloc_ok = 0;
 	do_uml_exitcalls();
+#ifdef CONFIG_UML_HOST_LINOXS
+	/*
+	 * The process is about to exit under the other CPUs' feet, so stop
+	 * them; last, because the exit calls may need them (RCU). The VM goes
+	 * with the process: there are no stub processes to kill.
+	 */
+	if (num_online_cpus() > 1) {
+		int tries = 10000;
+
+		smp_send_stop();
+		while (num_online_cpus() > 1 && tries--)
+			udelay(100);
+	}
+#else
 	kill_off_processes();
+#endif
 }
 
 void machine_restart(char * __unused)

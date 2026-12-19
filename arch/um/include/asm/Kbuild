@@ -20,9 +20,9 @@ generic-y += mmiowb.h
 ifneq ($(HEADER_ARCH),arm64)
 generic-y += module.h
 generic-y += module.lds.h
+generic-y += percpu.h
 endif
 generic-y += parport.h
-generic-y += percpu.h
 generic-y += percpu_types.h
 generic-y += preempt.h
 generic-y += ring_buffer.h
