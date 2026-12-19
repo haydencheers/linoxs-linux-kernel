@@ -66,4 +66,30 @@ int strncmp(const char *, const char *, __kernel_size_t);
 __kernel_size_t strnlen(const char *, __kernel_size_t);
 #endif
 
+/*
+ * Under the linoxs host no libc is linked in, so nothing above applies: use
+ * arch/arm64/lib's routines (see ../Makefile). lib/string.c's memcpy moves a
+ * byte at a time, and every copy between kernel and user space is a memcpy.
+ */
+#ifdef CONFIG_UML_HOST_LINOXS
+#define __HAVE_ARCH_MEMCPY
+#define __HAVE_ARCH_MEMSET
+#define __HAVE_ARCH_MEMMOVE
+#define __HAVE_ARCH_MEMCMP
+#define __HAVE_ARCH_MEMCHR
+#define __HAVE_ARCH_STRCMP
+#define __HAVE_ARCH_STRNCMP
+#define __HAVE_ARCH_STRLEN
+#define __HAVE_ARCH_STRNLEN
+void *memcpy(void *, const void *, __kernel_size_t);
+void *memset(void *, int, __kernel_size_t);
+void *memmove(void *, const void *, __kernel_size_t);
+int memcmp(const void *, const void *, __kernel_size_t);
+void *memchr(const void *, int, __kernel_size_t);
+int strcmp(const char *, const char *);
+int strncmp(const char *, const char *, __kernel_size_t);
+__kernel_size_t strlen(const char *);
+__kernel_size_t strnlen(const char *, __kernel_size_t);
+#endif
+
 #endif /* __UM_ARM64_STRING_H */

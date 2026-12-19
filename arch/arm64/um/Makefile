@@ -13,6 +13,11 @@ ifndef CONFIG_UML_HOST_LINOXS
 obj-y += stub_segv.o os-Linux/
 endif
 
+# Fast string routines, the parent architecture's (asm/string.h).
+subarch-$(CONFIG_UML_HOST_LINOXS) += ../lib/memcpy.o ../lib/memset.o \
+	../lib/memcmp.o ../lib/memchr.o ../lib/strcmp.o ../lib/strncmp.o \
+	../lib/strlen.o ../lib/strnlen.o
+
 # Module loading is the parent architecture's, reused rather than reimplemented.
 # The relocation types, the PLT veneers and the immediate-field encoders are
 # properties of the aarch64 ELF ABI and of the instruction set, not of how the
