@@ -87,6 +87,8 @@ struct super_operations {
 	void (*dirty_inode)(struct inode *inode, int flags);
 	int (*write_inode)(struct inode *inode, struct writeback_control *wbc);
 	int (*drop_inode)(struct inode *inode);
+	/* a program watches this now (inotify); others may change it */
+	void (*watched)(struct dentry *dentry);
 	void (*evict_inode)(struct inode *inode);
 	void (*put_super)(struct super_block *sb);
 	int (*sync_fs)(struct super_block *sb, int wait);

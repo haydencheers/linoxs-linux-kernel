@@ -23,9 +23,13 @@
 #include <init.h>
 #include <kern.h>
 
+#ifdef CONFIG_UML_HOST_LINOXS
+#include "hostfs_watch.h"
+#else
 struct hostfs_fs_info {
 	char *host_root_path;
 };
+#endif
 
 struct hostfs_inode_info {
 	int fd;
@@ -258,7 +262,60 @@ static int hostfs_show_options(struct seq_file *seq, struct dentry *root)
 	return 0;
 }
 
+#ifdef CONFIG_UML_HOST_LINOXS
+static int hostfs_inode_test(struct inode *inode, void *data);
+static void hostfs_refresh(struct inode *inode, const char *name,
+			   struct hostfs_stat *st);
+
+/* Dentries stay in the cache only while in use, or if watched: those may be
+ * out of date. */
+static int hostfs_d_revalidate(struct inode *dir, const struct qstr *qname,
+			       struct dentry *dentry, unsigned int flags)
+{
+	struct hostfs_stat st;
+	struct inode *inode;
+	char *name;
+	int err;
+
+	if (READ_ONCE(dentry->d_fsdata) != HOSTFS_KEPT)
+		return 1;
+	if (flags & LOOKUP_RCU)
+		return -ECHILD;
+	name = dentry_name(dentry);
+	if (!name)
+		return -ENOMEM;
+	err = stat_file(name, &st, -1);
+	inode = d_inode(dentry);
+	if (inode && !err && hostfs_inode_test(inode, &st)) {
+		hostfs_refresh(inode, name, &st);
+		__putname(name);
+		return 1;
+	}
+	__putname(name);
+	if (!inode)
+		return err == -ENOENT;
+	if (!err || err == -ENOENT) {
+		/* This name is not the file's any more. With its last one
+		 * gone, its watchers hear so when the dentry goes. */
+		spin_lock(&inode->i_lock);
+		if (S_ISDIR(inode->i_mode) || inode->i_nlink <= 1)
+			clear_nlink(inode);
+		else
+			drop_nlink(inode);
+		spin_unlock(&inode->i_lock);
+	}
+	return 0;
+}
+
+static const struct dentry_operations hostfs_dentry_ops = {
+	.d_revalidate	= hostfs_d_revalidate,
+};
+#endif
+
 static const struct super_operations hostfs_sbops = {
+#ifdef CONFIG_UML_HOST_LINOXS
+	.watched	= hostfs_watched,
+#endif
 	.alloc_inode	= hostfs_alloc_inode,
 	.free_inode	= hostfs_free_inode,
 	.drop_inode	= inode_just_drop,
@@ -567,6 +624,40 @@ static int hostfs_inode_test(struct inode *inode, void *data)
 	       HOSTFS_I(inode)->btime.tv_nsec == st->btime.tv_nsec;
 }
 
+/*
+ * Take over the host's state, st, of an inode that we have. With pages in
+ * the cache, what we wrote goes out first and st is read again, with writers
+ * kept out: else a size from before our last write would cut the file short.
+ * If the contents changed there, drop the pages: as someone holds the inode,
+ * they would stay.
+ */
+static void hostfs_refresh(struct inode *inode, const char *name,
+			   struct hostfs_stat *st)
+{
+	bool cached = S_ISREG(inode->i_mode) && inode->i_mapping->nrpages;
+	struct timespec64 mtime;
+	bool other = false;
+
+	if (cached) {
+		inode_lock(inode);
+		filemap_write_and_wait(inode->i_mapping);
+		if (stat_file(name, st, -1) || !hostfs_inode_test(inode, st))
+			goto out;	/* just gone: the next lookup sees it */
+		mtime = inode_get_mtime(inode);
+		other = i_size_read(inode) != st->size ||
+			mtime.tv_sec != st->mtime.tv_sec ||
+			mtime.tv_nsec != st->mtime.tv_nsec;
+	}
+	spin_lock(&inode->i_lock);
+	hostfs_inode_update(inode, st);
+	spin_unlock(&inode->i_lock);
+	if (other)
+		invalidate_inode_pages2(inode->i_mapping);
+out:
+	if (cached)
+		inode_unlock(inode);
+}
+
 static struct inode *hostfs_iget(struct super_block *sb, char *name)
 {
 	struct inode *inode;
@@ -584,9 +675,7 @@ static struct inode *hostfs_iget(struct super_block *sb, char *name)
 	if (inode_state_read_once(inode) & I_NEW) {
 		unlock_new_inode(inode);
 	} else {
-		spin_lock(&inode->i_lock);
-		hostfs_inode_update(inode, &st);
-		spin_unlock(&inode->i_lock);
+		hostfs_refresh(inode, name, &st);
 	}
 
 	return inode;
@@ -936,6 +1025,9 @@ static int hostfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	sb->s_magic = HOSTFS_SUPER_MAGIC;
 	sb->s_op = &hostfs_sbops;
 	sb->s_d_flags = DCACHE_DONTCACHE;
+#ifdef CONFIG_UML_HOST_LINOXS
+	set_default_d_op(sb, &hostfs_dentry_ops);
+#endif
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
 	err = super_setup_bdi(sb);
 	if (err)
@@ -1063,6 +1155,9 @@ static int hostfs_init_fs_context(struct fs_context *fc)
 
 static void hostfs_kill_sb(struct super_block *s)
 {
+#ifdef CONFIG_UML_HOST_LINOXS
+	hostfs_unwatch(s->s_fs_info);
+#endif
 	kill_anon_super(s);
 	kfree(s->s_fs_info);
 }

@@ -9,6 +9,7 @@ hostfs-objs := hostfs_kern.o
 # downcalls (host/os-darwin/hostfs.c in the linoxs repo).
 ifdef CONFIG_UML_HOST_LINOXS
 hostfs-builtin-$(CONFIG_HOSTFS) += hostfs_user_exp.o
+hostfs-objs += hostfs_watch.o
 else
 hostfs-builtin-$(CONFIG_HOSTFS) += hostfs_user.o hostfs_user_exp.o
 endif

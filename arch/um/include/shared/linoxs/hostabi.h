@@ -18,7 +18,7 @@
 #ifndef LINOXS_HOSTABI_H
 #define LINOXS_HOSTABI_H
 
-#define LINOXS_HOSTABI_VERSION 10
+#define LINOXS_HOSTABI_VERSION 11
 
 /* Types from arch/um/include/shared; the host build provides the same
  * definitions (host/include/linoxs/um_types.h). */
@@ -56,6 +56,19 @@ struct linoxs_cpu {
 	unsigned int irqs_pending;	/* came while off; replayed by unblock_signals */
 	int pad;
 	unsigned long pcpu_offset;	/* the kernel's: __my_cpu_offset */
+};
+
+/* What a change on the Mac did (os_watch_fd). Several can be merged. */
+#define LINOXS_FILE_CREATED	1
+#define LINOXS_FILE_REMOVED	2
+#define LINOXS_FILE_MOVED	4	/* here or away: look */
+#define LINOXS_FILE_MODIFIED	8
+#define LINOXS_FILE_ATTRIB	16
+#define LINOXS_FILE_IS_DIR	32
+#define LINOXS_FILE_MISSED	64	/* changes below path were lost */
+struct linoxs_file_event {
+	unsigned int id;
+	unsigned int what;
 };
 
 /* Both systems' struct iovec. */
@@ -249,6 +262,9 @@ struct linoxs_downcalls {
 	int (*os_memory_give)(void *addr, unsigned long len);
 	void (*os_memory_take)(void *addr, unsigned long len);
 	int (*os_memory_pressure_fd)(void);
+	int (*os_watch_fd)(void);
+	int (*os_watch_start)(const char *path, unsigned int id);
+	void (*os_watch_stop)(unsigned int id);
 };
 
 struct linoxs_upcalls {
@@ -299,7 +315,7 @@ struct linoxs_upcalls {
 };
 
 /* Both sides must agree on layout: every member is pointer-sized. */
-_Static_assert(sizeof(struct linoxs_downcalls) == 1472,
+_Static_assert(sizeof(struct linoxs_downcalls) == 1496,
 	       "linoxs_downcalls layout");
 _Static_assert(sizeof(struct linoxs_upcalls) == 352,
 	       "linoxs_upcalls layout");

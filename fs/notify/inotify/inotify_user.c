@@ -780,6 +780,8 @@ SYSCALL_DEFINE3(inotify_add_watch, int, fd, const char __user *, pathname,
 
 	/* create/update an inode mark */
 	ret = inotify_update_watch(group, inode, mask);
+	if (ret >= 0 && path.dentry->d_sb->s_op->watched)
+		path.dentry->d_sb->s_op->watched(path.dentry);
 	path_put(&path);
 	return ret;
 }
