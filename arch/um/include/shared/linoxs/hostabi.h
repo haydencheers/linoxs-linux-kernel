@@ -18,7 +18,7 @@
 #ifndef LINOXS_HOSTABI_H
 #define LINOXS_HOSTABI_H
 
-#define LINOXS_HOSTABI_VERSION 7
+#define LINOXS_HOSTABI_VERSION 8
 
 /* Types from arch/um/include/shared; the host build provides the same
  * definitions (host/include/linoxs/um_types.h). */
@@ -56,6 +56,12 @@ struct linoxs_cpu {
 	unsigned int irqs_pending;	/* came while off; replayed by unblock_signals */
 	int pad;
 	unsigned long pcpu_offset;	/* the kernel's: __my_cpu_offset */
+};
+
+/* Both systems' struct iovec. */
+struct linoxs_iov {
+	const void *base;
+	unsigned long len;
 };
 
 struct linoxs_downcalls {
@@ -233,6 +239,13 @@ struct linoxs_downcalls {
 	unsigned long (*os_cpu_tsd_offset)(void);
 	void (*os_cpu_park)(void);
 	void (*os_icache_sync)(void *addr, unsigned long len);
+	int (*os_evset_new)(void);
+	int (*os_evset_add)(int set, int fd, void *data, int for_write);
+	void (*os_evset_del)(int set, int fd);
+	int (*os_evset_next)(int set, unsigned long *data, int n);
+	int (*os_stream_accept)(int fd);
+	long (*os_stream_writev)(int fd, const struct linoxs_iov *iov, int n);
+	void (*os_stream_abort)(int fd);
 };
 
 struct linoxs_upcalls {
@@ -283,7 +296,7 @@ struct linoxs_upcalls {
 };
 
 /* Both sides must agree on layout: every member is pointer-sized. */
-_Static_assert(sizeof(struct linoxs_downcalls) == 1392,
+_Static_assert(sizeof(struct linoxs_downcalls) == 1448,
 	       "linoxs_downcalls layout");
 _Static_assert(sizeof(struct linoxs_upcalls) == 352,
 	       "linoxs_upcalls layout");
