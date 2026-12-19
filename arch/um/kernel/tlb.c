@@ -41,9 +41,17 @@ static int kern_map(struct mm_id *mm_idp,
 		    unsigned long virt, unsigned long len, int prot,
 		    int phys_fd, unsigned long long offset)
 {
+	/*
+	 * UML's kernel mappings are all executable, but only execmem
+	 * (modules, JITs, probes) runs code there. macOS keeps 544 bytes for
+	 * good for every executable mapping of shared memory, and each kernel
+	 * stack takes four.
+	 */
+	int exec = IS_ENABLED(CONFIG_EXECMEM) ? prot & UM_PROT_EXEC : 0;
+
 	return os_map_memory((void *)virt, phys_fd, offset, len,
 			     prot & UM_PROT_READ, prot & UM_PROT_WRITE,
-			     prot & UM_PROT_EXEC);
+			     exec);
 }
 
 static int kern_unmap(struct mm_id *mm_idp,
