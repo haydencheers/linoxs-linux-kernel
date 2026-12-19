@@ -903,6 +903,16 @@ void os_stream_abort(int fd)
 	linoxs_down->os_stream_abort(fd);
 }
 
+int os_memory_give(void *addr, unsigned long len)
+{
+	return linoxs_down->os_memory_give(addr, len);
+}
+
+void os_memory_take(void *addr, unsigned long len)
+{
+	linoxs_down->os_memory_take(addr, len);
+}
+
 void os_info(const char *fmt, ...)
 {
 	char buf[1024];
