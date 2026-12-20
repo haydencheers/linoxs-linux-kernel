@@ -683,6 +683,29 @@ static struct inode *hostfs_iget(struct super_block *sb, char *name)
 	return inode;
 }
 
+/*
+ * On the host every new file belongs to the user that runs this kernel. Let
+ * it be its maker's here, or a program without root's rights could not use
+ * its own files. What root makes stays the host user's.
+ */
+static void hostfs_new_owner(struct inode *dir, struct inode *inode,
+			     const char *name)
+{
+	kuid_t uid = current_fsuid();
+	kgid_t gid = dir->i_mode & S_ISGID ? dir->i_gid : current_fsgid();
+	struct hostfs_iattr attrs = {
+		.ia_valid = HOSTFS_ATTR_UID | HOSTFS_ATTR_GID,
+		.ia_uid = from_kuid(&init_user_ns, uid),
+		.ia_gid = from_kgid(&init_user_ns, gid),
+	};
+
+	if (IS_ERR(inode) || uid_eq(uid, GLOBAL_ROOT_UID) ||
+	    uid_eq(uid, inode->i_uid) || set_attr(name, &attrs, -1))
+		return;
+	inode->i_uid = uid;
+	inode->i_gid = gid;
+}
+
 static int hostfs_create(struct mnt_idmap *idmap, struct inode *dir,
 			 struct dentry *dentry, umode_t mode, bool excl)
 {
@@ -701,6 +724,7 @@ static int hostfs_create(struct mnt_idmap *idmap, struct inode *dir,
 	}
 
 	inode = hostfs_iget(dir->i_sb, name);
+	hostfs_new_owner(dir, inode, name);
 	__putname(name);
 	if (IS_ERR(inode))
 		return PTR_ERR(inode);
@@ -791,6 +815,7 @@ static struct dentry *hostfs_mkdir(struct mnt_idmap *idmap, struct inode *ino,
 		dentry = ERR_PTR(err);
 	} else {
 		inode = hostfs_iget(dentry->d_sb, file);
+		hostfs_new_owner(ino, inode, file);
 		d_drop(dentry);
 		dentry = d_splice_alias(inode, dentry);
 	}
@@ -828,6 +853,7 @@ static int hostfs_mknod(struct mnt_idmap *idmap, struct inode *dir,
 	}
 
 	inode = hostfs_iget(dir->i_sb, name);
+	hostfs_new_owner(dir, inode, name);
 	__putname(name);
 	if (IS_ERR(inode))
 		return PTR_ERR(inode);
@@ -1014,6 +1040,7 @@ static const char *hostfs_get_link(struct dentry *dentry,
 
 static const struct inode_operations hostfs_link_iops = {
 	.get_link	= hostfs_get_link,
+	.setattr	= hostfs_setattr,
 };
 
 static int hostfs_fill_super(struct super_block *sb, struct fs_context *fc)
