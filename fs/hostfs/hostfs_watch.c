@@ -183,11 +183,16 @@ static void event_work(struct work_struct *w)
 		list_for_each_entry(fsi, &watches, watch) {
 			if (fsi->watch_id != m.e.id)
 				continue;
-			if (m.e.what & LINOXS_FILE_MISSED)
-				pr_warn_ratelimited("hostfs: macOS lost changes in %s%s\n",
-						    fsi->host_root_path, m.path);
-			else
+			if (!(m.e.what & LINOXS_FILE_MISSED)) {
 				changed(fsi->sb, m.e.what, m.path);
+				break;
+			}
+			/* The host has looked for what is new or changed, and
+			 * told us before this. It cannot see what is gone:
+			 * programs that want to know look again now. */
+			pr_info_ratelimited("hostfs: macOS lost changes in %s/%s\n",
+					    fsi->host_root_path, m.path);
+			fsnotify_sb_overflow(fsi->sb);
 			break;
 		}
 		mutex_unlock(&lock);

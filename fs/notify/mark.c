@@ -765,6 +765,42 @@ static struct inode *fsnotify_get_living_inode(struct fsnotify_sb_info *sbinfo)
 }
 
 /**
+ * fsnotify_sb_overflow - events of this sb were lost before they got here
+ * @sb: superblock, which the caller keeps mounted
+ *
+ * Tell every group that watches an inode of it, as when its queue overflows.
+ */
+void fsnotify_sb_overflow(struct super_block *sb)
+{
+	struct fsnotify_sb_info *sbinfo = fsnotify_sb_info(sb);
+	struct fsnotify_inode_mark_connector *iconn;
+	struct fsnotify_group *last = NULL;
+	struct fsnotify_mark *mark;
+	int idx;
+
+	if (!sbinfo)
+		return;
+	/* Marks, and by them their groups, stay until srcu_read_unlock() */
+	idx = srcu_read_lock(&fsnotify_mark_srcu);
+	spin_lock(&sbinfo->list_lock);
+	list_for_each_entry(iconn, &sbinfo->inode_conn_list, conns_list) {
+		hlist_for_each_entry_srcu(mark, &iconn->common.list, obj_list,
+					  srcu_read_lock_held(&fsnotify_mark_srcu)) {
+			struct fsnotify_group *group = mark->group;
+
+			/* Most often one group watches them all */
+			if (group == last || !group->overflow_event ||
+			    !(READ_ONCE(mark->flags) & FSNOTIFY_MARK_FLAG_ATTACHED))
+				continue;
+			fsnotify_queue_overflow(group);
+			last = group;
+		}
+	}
+	spin_unlock(&sbinfo->list_lock);
+	srcu_read_unlock(&fsnotify_mark_srcu, idx);
+}
+
+/**
  * fsnotify_unmount_inodes - an sb is unmounting. Handle any watched inodes.
  * @sbinfo: fsnotify info for superblock being unmounted.
  *
