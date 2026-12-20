@@ -162,7 +162,7 @@ static void irq_do_pending_events(bool timetravel_handlers_only)
 }
 #endif
 
-static void sigio_reg_handler(int idx, struct irq_entry *entry, enum um_irq_type t,
+static void sigio_reg_handler(bool triggered, struct irq_entry *entry, enum um_irq_type t,
 			      struct uml_pt_regs *regs,
 			      bool timetravel_handlers_only)
 {
@@ -171,7 +171,7 @@ static void sigio_reg_handler(int idx, struct irq_entry *entry, enum um_irq_type
 	if (!reg->events)
 		return;
 
-	if (os_epoll_triggered(idx, reg->events) <= 0)
+	if (!triggered)
 		return;
 
 	if (irq_do_timetravel_handler(entry, t))
@@ -225,12 +225,21 @@ static void _sigio_handler(struct uml_pt_regs *regs,
 		}
 
 		for (i = 0; i < n ; i++) {
+			bool triggered[NUM_IRQ_TYPES];
 			enum um_irq_type t;
 
 			irq_entry = os_epoll_get_data_pointer(i);
 
+			/*
+			 * Look first: a handler's softirqs run with interrupts
+			 * on, and a nested SIGIO fetches into the same events.
+			 * For that reason linoxs' host gives one at a time.
+			 */
 			for (t = 0; t < NUM_IRQ_TYPES; t++)
-				sigio_reg_handler(i, irq_entry, t, regs,
+				triggered[t] = irq_entry->reg[t].events &&
+					os_epoll_triggered(i, irq_entry->reg[t].events) > 0;
+			for (t = 0; t < NUM_IRQ_TYPES; t++)
+				sigio_reg_handler(triggered[t], irq_entry, t, regs,
 						  timetravel_handlers_only);
 		}
 	}
