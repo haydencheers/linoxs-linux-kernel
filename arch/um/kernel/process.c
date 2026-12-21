@@ -36,6 +36,9 @@
 #include <skas.h>
 #include <registers.h>
 #include <linux/time-internal.h>
+#ifdef CONFIG_UML_HOST_LINOXS
+#include <linoxs/os_linoxs.h>
+#endif
 #include <linux/elfcore.h>
 
 /*
@@ -72,6 +75,11 @@ static inline void set_current(struct task_struct *task)
 
 struct task_struct *__switch_to(struct task_struct *from, struct task_struct *to)
 {
+#ifdef CONFIG_UML_HOST_LINOXS
+	/* Plan P.8 spike: from's program may still run on this CPU while
+	 * Linux did a call it queued; stop it first (nothing otherwise). */
+	os_vm_settle(&from->thread.regs.regs, 0);
+#endif
 	to->thread.prev_sched = from;
 	set_current(to);
 
