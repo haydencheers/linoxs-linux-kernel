@@ -697,6 +697,11 @@ int os_vm_run(int id, struct uml_pt_regs *regs)
 	return linoxs_down->os_vm_run(id, regs);
 }
 
+void os_vm_settle(struct uml_pt_regs *regs, int done)
+{
+	linoxs_down->os_vm_settle(regs, done);
+}
+
 int stat_file(const char *path, struct hostfs_stat *p, int fd)
 {
 	return linoxs_down->stat_file(path, p, fd);

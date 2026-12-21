@@ -122,6 +122,14 @@ void userspace(struct uml_pt_regs *regs)
 			break;
 		case SIGSYS:
 			handle_syscall(regs);
+			/* Plan P.8 spike: a call taken from the queue, with a
+			 * signal or other work to do before user space: the
+			 * program stops where it waits, and these become its
+			 * real registers. Nothing without LINOXS_QUEUE=1. */
+			if (read_thread_flags() & (_TIF_SIGPENDING | _TIF_NOTIFY_SIGNAL |
+						   _TIF_NOTIFY_RESUME | _TIF_SYSCALL_TRACE |
+						   _TIF_SYSCALL_AUDIT | _TIF_MEMDIE))
+				os_vm_settle(regs, 1);
 			break;
 		case SIGSEGV:
 			/* As os-Linux does with full fault info: segv_handler

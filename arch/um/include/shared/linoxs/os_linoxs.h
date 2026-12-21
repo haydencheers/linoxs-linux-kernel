@@ -37,6 +37,8 @@ int os_vm_unmap(int id, unsigned long virt, unsigned long len);
 int os_vm_flush(int id, int others);
 /* run regs (gp, fp, TLS) at EL0 in address space id until it traps; regs and faultinfo updated; returns the Linux signal UML would have seen: 31 (SIGSYS) syscall, 11 SIGSEGV, 7 SIGBUS, 4 SIGILL, 5 SIGTRAP, 8 SIGFPE, 0 interrupted; or -errno */
 int os_vm_run(int id, struct uml_pt_regs *regs);
+/* plan P.8 spike (LINOXS_QUEUE=1; else nothing): the guest of the thread with these regs may still run while Linux does a call it left in its queue; stop it there. done: the call has finished (its result in regs) and a signal or other work is next, so regs become the guest's real ones; 0: the thread is switched away from */
+void os_vm_settle(struct uml_pt_regs *regs, int done);
 /* hostfs: lstat(path), or fstat(fd) if fd >= 0; 0 or -errno */
 int stat_file(const char *path, struct hostfs_stat *p, int fd);
 /* hostfs: access(2) */
