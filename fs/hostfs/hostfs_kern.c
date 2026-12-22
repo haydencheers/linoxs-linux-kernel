@@ -324,29 +324,93 @@ static const struct super_operations hostfs_sbops = {
 	.show_options	= hostfs_show_options,
 };
 
+/*
+ * linoxs: a directory's host stream stays open from one readdir to the next.
+ * Positions are counts of entries read, and a host whose stream cookies mean
+ * nothing to a new stream (macOS) can only skip that many on reopening: a
+ * program that deletes what it has read (rm -r) would skip as many as it
+ * deleted. The stream is opened again only when the program seeks elsewhere.
+ * An entry that did not fit is kept for the next call.
+ */
+struct hostfs_dir {
+	void *stream;
+	loff_t pos;			/* where the stream is, as ctx->pos */
+	char *pending;			/* read, not yet given */
+	int pending_len;
+	unsigned long long pending_ino, pending_next;
+	unsigned int pending_type;
+};
+
+static void hostfs_dir_drop(struct hostfs_dir *hd)
+{
+	if (hd->stream)
+		close_dir(hd->stream);
+	hd->stream = NULL;
+	kfree(hd->pending);
+	hd->pending = NULL;
+}
+
 static int hostfs_readdir(struct file *file, struct dir_context *ctx)
 {
-	void *dir;
+	struct hostfs_dir *hd = file->private_data;
 	char *name;
 	unsigned long long next, ino;
 	int error, len;
 	unsigned int type;
 
-	name = dentry_name(file->f_path.dentry);
-	if (name == NULL)
-		return -ENOMEM;
-	dir = open_dir(name, &error);
-	__putname(name);
-	if (dir == NULL)
-		return -error;
-	next = ctx->pos;
-	seek_dir(dir, next);
-	while ((name = read_dir(dir, &next, &ino, &len, &type)) != NULL) {
-		if (!dir_emit(ctx, name, len, ino, type))
-			break;
-		ctx->pos = next;
+	if (!hd) {
+		hd = kzalloc(sizeof(*hd), GFP_KERNEL);
+		if (!hd)
+			return -ENOMEM;
+		file->private_data = hd;
 	}
-	close_dir(dir);
+	if (hd->stream && ctx->pos != hd->pos)
+		hostfs_dir_drop(hd);	/* seeked: start again */
+	if (!hd->stream) {
+		name = dentry_name(file->f_path.dentry);
+		if (name == NULL)
+			return -ENOMEM;
+		hd->stream = open_dir(name, &error);
+		__putname(name);
+		if (hd->stream == NULL)
+			return -error;
+		seek_dir(hd->stream, ctx->pos);
+		hd->pos = ctx->pos;
+	}
+	if (hd->pending) {
+		if (!dir_emit(ctx, hd->pending, hd->pending_len, hd->pending_ino,
+			      hd->pending_type))
+			return 0;
+		ctx->pos = hd->pos = hd->pending_next;
+		kfree(hd->pending);
+		hd->pending = NULL;
+	}
+	while ((name = read_dir(hd->stream, &next, &ino, &len, &type)) != NULL) {
+		if (!dir_emit(ctx, name, len, ino, type)) {
+			hd->pending = kmemdup_nul(name, len, GFP_KERNEL);
+			if (!hd->pending) {	/* read again from a new stream */
+				hostfs_dir_drop(hd);
+				return 0;
+			}
+			hd->pending_len = len;
+			hd->pending_ino = ino;
+			hd->pending_type = type;
+			hd->pending_next = next;
+			return 0;
+		}
+		ctx->pos = hd->pos = next;
+	}
+	return 0;
+}
+
+static int hostfs_dir_release(struct inode *inode, struct file *file)
+{
+	struct hostfs_dir *hd = file->private_data;
+
+	if (hd) {
+		hostfs_dir_drop(hd);
+		kfree(hd);
+	}
 	return 0;
 }
 
@@ -450,6 +514,7 @@ static const struct file_operations hostfs_dir_fops = {
 	.iterate_shared	= hostfs_readdir,
 	.read		= generic_read_dir,
 	.open		= hostfs_open,
+	.release	= hostfs_dir_release,
 	.fsync		= hostfs_fsync,
 };
 
