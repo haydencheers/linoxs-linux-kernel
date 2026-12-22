@@ -45,7 +45,7 @@ int start_userspace(struct mm_id *mm_id)
 			unsigned long long offset;
 			int fd = phys_mapping(0, &offset);
 
-			err = os_vm_init(fd, physmem_size);
+			err = os_vm_init(fd, physmem_size + um_window_size);
 			if (err) {
 				printk(KERN_ERR "linoxs: creating the VM failed: %d\n", err);
 				return err;
