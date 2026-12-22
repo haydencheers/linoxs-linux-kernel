@@ -191,12 +191,21 @@ static int copy_sc_from_user(struct pt_regs *regs,
 	return 0;
 }
 
+/*
+ * ESR: the fault's syndrome, or 0. As arm64 Linux does for a fault, an
+ * esr_context follows the FPSIMD record: emulators such as QEMU's user mode
+ * read its WnR bit to tell a write from a read. Without it QEMU decodes the
+ * instruction instead and takes an atomic (CASAL) for a read, so a write to a
+ * page it protects for its translated code was not let through.
+ */
 static int copy_sc_to_user(struct sigcontext __user *to, struct pt_regs *regs,
-			   unsigned long fault_address)
+			   unsigned long fault_address, unsigned int esr)
 {
 	struct sigcontext sc;
 	struct fpsimd_context *fpsimd;
+	struct esr_context *esr_ctx;
 	struct _aarch64_ctx *term;
+	size_t at;
 	int i;
 
 	memset(&sc, 0, sizeof(sc));
@@ -208,7 +217,7 @@ static int copy_sc_to_user(struct sigcontext __user *to, struct pt_regs *regs,
 	sc.pc = regs->regs.gp[HOST_PC];
 	sc.pstate = regs->regs.gp[HOST_PSTATE];
 
-	BUILD_BUG_ON(sizeof(struct fpsimd_context) +
+	BUILD_BUG_ON(sizeof(struct fpsimd_context) + sizeof(struct esr_context) +
 		     sizeof(struct _aarch64_ctx) > sizeof(sc.__reserved));
 
 	fpsimd = (struct fpsimd_context *)&sc.__reserved[0];
@@ -216,8 +225,17 @@ static int copy_sc_to_user(struct sigcontext __user *to, struct pt_regs *regs,
 	fpsimd->head.size = sizeof(*fpsimd);
 	fpstate_to_sigctx(fpsimd, regs);
 
+	at = sizeof(*fpsimd);
+	if (esr) {
+		esr_ctx = (struct esr_context *)&sc.__reserved[at];
+		esr_ctx->head.magic = ESR_MAGIC;
+		esr_ctx->head.size = sizeof(*esr_ctx);
+		esr_ctx->esr = esr;
+		at += sizeof(*esr_ctx);
+	}
+
 	/* Null terminator, so a parser knows where the chain ends. */
-	term = (struct _aarch64_ctx *)&sc.__reserved[sizeof(*fpsimd)];
+	term = (struct _aarch64_ctx *)&sc.__reserved[at];
 	term->magic = 0;
 	term->size = 0;
 
@@ -250,7 +268,9 @@ int setup_signal_stack_si(unsigned long stack_top, struct ksignal *ksig,
 	err |= __put_user(NULL, &frame->uc.uc_link);
 	err |= __save_altstack(&frame->uc.uc_stack, PT_REGS_SP(regs));
 	err |= copy_sc_to_user(&frame->uc.uc_mcontext, regs,
-			       current->thread.arch.faultinfo.addr);
+			       current->thread.arch.faultinfo.addr,
+			       ksig->sig == SIGSEGV || ksig->sig == SIGBUS ?
+			       current->thread.arch.faultinfo.esr : 0);
 	err |= copy_to_user(&frame->uc.uc_sigmask, mask, sizeof(*mask));
 
 	err |= __put_user(regs->regs.gp[HOST_X29], &rec->fp);
