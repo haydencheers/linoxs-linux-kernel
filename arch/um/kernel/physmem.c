@@ -18,6 +18,15 @@
 
 static int physmem_fd = -1;
 
+/*
+ * The window: memory of the host's that devices give to this machine, such as
+ * a GPU's. It follows the machine's own memory in the same file, at the same
+ * distance from uml_physmem, so whatever maps or copies a page by its
+ * physical address works there too. It is no RAM: it has no struct pages, and
+ * takes none of the host's memory until the device's side uses it.
+ */
+unsigned long long um_window_size;
+
 /* Changed during early boot */
 unsigned long high_physmem;
 EXPORT_SYMBOL(high_physmem);
@@ -72,7 +81,7 @@ void __init setup_physmem(unsigned long start, unsigned long reserve_end,
 		exit(1);
 	}
 
-	physmem_fd = create_mem_file(len);
+	physmem_fd = create_mem_file(len + um_window_size);
 
 	err = os_map_memory((void *) reserve_end, physmem_fd, reserve,
 			    map_size, 1, 1, 1);
@@ -81,6 +90,13 @@ void __init setup_physmem(unsigned long start, unsigned long reserve_end,
 			"failed - errno = %d\n", map_size,
 			(void *) reserve_end, err);
 		exit(1);
+	}
+
+	if (um_window_size &&
+	    os_map_memory((void *)(start + len), physmem_fd, len,
+			  um_window_size, 1, 1, 0) < 0) {
+		os_warn("setup_physmem - no device memory window\n");
+		um_window_size = 0;
 	}
 
 	/*
@@ -101,7 +117,7 @@ int phys_mapping(unsigned long phys, unsigned long long *offset_out)
 {
 	int fd = -1;
 
-	if (phys < physmem_size) {
+	if (phys < physmem_size + um_window_size) {
 		fd = physmem_fd;
 		*offset_out = phys;
 	}
@@ -126,4 +142,16 @@ __uml_setup("mem=", uml_mem_setup,
 "    This is not related to the amount of memory in the host.  It can\n"
 "    be more, and the excess, if it's ever used, will just be swapped out.\n"
 "	Example: mem=64M\n\n"
+);
+
+static int __init uml_window_setup(char *line, int *add)
+{
+	*add = 0;
+	um_window_size = memparse(line, &line);
+	return 0;
+}
+__uml_setup("window=", uml_window_setup,
+"window=<Size>\n"
+"    How much address space to keep for memory that devices on the host give\n"
+"    to this machine (virtio-gpu). It takes memory only as it is used.\n\n"
 );

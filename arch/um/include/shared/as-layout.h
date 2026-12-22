@@ -64,6 +64,8 @@ struct task_struct;
 extern struct task_struct *cpu_tasks[];
 
 extern unsigned long long physmem_size;
+/* Host memory behind the machine's own, in the same file (physmem.c) */
+extern unsigned long long um_window_size;
 
 extern unsigned long high_physmem;
 extern unsigned long uml_physmem;

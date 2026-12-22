@@ -112,6 +112,7 @@ struct virtio_gpu_object_vram {
 	uint32_t map_state;
 	uint32_t map_info;
 	struct drm_mm_node vram_node;
+	u64 at;		/* physical address: vram_node's, or the device's choice */
 };
 
 #define to_virtio_gpu_shmem(virtio_gpu_object) \

@@ -28,6 +28,8 @@
 #include <linux/virtio.h>
 #include <linux/virtio_config.h>
 #include <linux/virtio_ring.h>
+#include <linux/virtio_gpu.h>
+#include <linux/virtio_ids.h>
 #include <linux/time-internal.h>
 #include <linux/virtio-uml.h>
 #include <shared/as-layout.h>
@@ -1113,6 +1115,19 @@ static const char *vu_bus_name(struct virtio_device *vdev)
 	return vu_dev->pdev->name;
 }
 
+/* A GPU's memory that programs see is in the window (kernel/physmem.c), which
+ * the device's side has in the file that vhost_user_set_mem_table sends. */
+static bool vu_get_shm_region(struct virtio_device *vdev,
+			      struct virtio_shm_region *region, u8 id)
+{
+	if (vdev->id.device != VIRTIO_ID_GPU ||
+	    id != VIRTIO_GPU_SHM_ID_HOST_VISIBLE || !um_window_size)
+		return false;
+	region->addr = physmem_size;
+	region->len = um_window_size;
+	return true;
+}
+
 static const struct virtio_config_ops virtio_uml_config_ops = {
 	.get = vu_get,
 	.set = vu_set,
@@ -1124,6 +1139,7 @@ static const struct virtio_config_ops virtio_uml_config_ops = {
 	.get_features = vu_get_features,
 	.finalize_features = vu_finalize_features,
 	.bus_name = vu_bus_name,
+	.get_shm_region = vu_get_shm_region,
 };
 
 static void virtio_uml_release_dev(struct device *d)
@@ -1403,7 +1419,9 @@ static const struct kernel_param_ops vu_cmdline_param_ops = {
 	.get = vu_cmdline_get,
 };
 
-device_param_cb(device, &vu_cmdline_param_ops, NULL, S_IRUSR);
+/* Writable: linoxs adds its GPU when the first program wants it */
+device_param_cb(device, &vu_cmdline_param_ops, NULL,
+		IS_ENABLED(CONFIG_UML_HOST_LINOXS) ? 0600 : S_IRUSR);
 __uml_help(vu_cmdline_param_ops,
 "virtio_uml.device=<socket>:<virtio_id>[:<platform_id>]\n"
 "    Configure a virtio device over a vhost-user socket.\n"

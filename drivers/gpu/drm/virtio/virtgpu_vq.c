@@ -1372,6 +1372,10 @@ static void virtio_gpu_cmd_resource_map_cb(struct virtio_gpu_device *vgdev,
 
 	if (resp_type == VIRTIO_GPU_RESP_OK_MAP_INFO) {
 		vram->map_info = resp->map_info;
+		vram->at = vram->vram_node.start;
+		if (virtio_has_feature(vgdev->vdev, VIRTIO_GPU_F_LINOXS_PLACES))
+			vram->at = vgdev->host_visible_region.addr +
+				   ((u64)le32_to_cpu(resp->padding) << PAGE_SHIFT);
 		vram->map_state = STATE_OK;
 	} else {
 		vram->map_state = STATE_ERR;

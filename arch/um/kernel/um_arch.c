@@ -467,6 +467,11 @@ int __init linux_main(int argc, char **argv, char **envp)
 
 	high_physmem = uml_physmem + physmem_size;
 
+	um_window_size = PAGE_ALIGN(um_window_size);
+	if (um_window_size > max_physmem - physmem_size ||
+	    max_physmem - physmem_size - um_window_size < physmem_size)
+		um_window_size = 0;	/* no room for it and for vmalloc */
+
 	start_vm = VMALLOC_START;
 
 	virtmem_size = physmem_size;

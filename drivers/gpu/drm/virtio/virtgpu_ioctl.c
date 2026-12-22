@@ -552,6 +552,10 @@ static int virtio_gpu_resource_create_blob_ioctl(struct drm_device *dev,
 	bo->host3d_blob = host3d_blob;
 	bo->blob_mem = rc_blob->blob_mem;
 	bo->blob_flags = rc_blob->blob_flags;
+	/* All that is shared has a place there; it is mapped at the first mmap */
+	if (bo->blob_flags & VIRTGPU_BLOB_FLAG_USE_SHAREABLE && host3d_blob &&
+	    virtio_has_feature(vgdev->vdev, VIRTIO_GPU_F_LINOXS_PLACES))
+		bo->blob_flags |= VIRTGPU_BLOB_FLAG_USE_MAPPABLE;
 
 	obj = &bo->base.base;
 	if (params.blob_flags & VIRTGPU_BLOB_FLAG_USE_CROSS_DEVICE) {

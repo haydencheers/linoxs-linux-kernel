@@ -72,6 +72,12 @@
  * must be aligned to that value.
  */
 #define VIRTIO_GPU_F_BLOB_ALIGNMENT      5
+/*
+ * linoxs, not in the virtio specification: the device chooses where in the
+ * host visible region a blob is, and says so in
+ * virtio_gpu_resp_map_info.padding, in pages of the guest's.
+ */
+#define VIRTIO_GPU_F_LINOXS_PLACES       23
 
 enum virtio_gpu_ctrl_type {
 	VIRTIO_GPU_UNDEFINED = 0,

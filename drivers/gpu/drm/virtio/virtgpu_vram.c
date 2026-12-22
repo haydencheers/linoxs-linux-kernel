@@ -71,7 +71,7 @@ static int virtio_gpu_vram_mmap(struct drm_gem_object *obj,
 		return -EINVAL;
 
 	ret = io_remap_pfn_range(vma, vma->vm_start,
-				 (vram->vram_node.start >> PAGE_SHIFT) + vma->vm_pgoff,
+				 (vram->at >> PAGE_SHIFT) + vma->vm_pgoff,
 				 vm_size, vma->vm_page_prot);
 	return ret;
 }
@@ -104,7 +104,7 @@ struct sg_table *virtio_gpu_vram_map_dma_buf(struct virtio_gpu_object *bo,
 	if (ret)
 		goto out;
 
-	addr = dma_map_resource(dev, vram->vram_node.start,
+	addr = dma_map_resource(dev, vram->at,
 				vram->vram_node.size, dir,
 				DMA_ATTR_SKIP_CPU_SYNC);
 	ret = dma_mapping_error(dev, addr);

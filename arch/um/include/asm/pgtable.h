@@ -47,7 +47,7 @@ extern pgd_t swapper_pg_dir[PTRS_PER_PGD];
 #endif
 
 #define VMALLOC_OFFSET	(__va_space)
-#define VMALLOC_START	((high_physmem + VMALLOC_OFFSET) & ~(VMALLOC_OFFSET-1))
+#define VMALLOC_START	((high_physmem + um_window_size + VMALLOC_OFFSET) & ~(VMALLOC_OFFSET-1))
 #define VMALLOC_END	(TASK_SIZE-2*PAGE_SIZE)
 #define MODULES_VADDR	VMALLOC_START
 #define MODULES_END	VMALLOC_END
