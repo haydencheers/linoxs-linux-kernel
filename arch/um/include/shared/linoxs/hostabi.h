@@ -19,7 +19,7 @@
 #ifndef LINOXS_HOSTABI_H
 #define LINOXS_HOSTABI_H
 
-#define LINOXS_HOSTABI_VERSION 12
+#define LINOXS_HOSTABI_VERSION 13
 
 /* Types from arch/um/include/shared; the host build provides the same
  * definitions (host/include/linoxs/um_types.h). */
@@ -264,6 +264,7 @@ struct linoxs_downcalls {
 	int (*os_memory_give)(void *addr, unsigned long len);
 	void (*os_memory_take)(void *addr, unsigned long len);
 	int (*os_memory_pressure_fd)(void);
+	int (*os_slept_fd)(void);
 	int (*os_watch_fd)(void);
 	int (*os_watch_start)(const char *path, unsigned int id);
 	void (*os_watch_stop)(unsigned int id);
@@ -317,7 +318,7 @@ struct linoxs_upcalls {
 };
 
 /* Both sides must agree on layout: every member is pointer-sized. */
-_Static_assert(sizeof(struct linoxs_downcalls) == 1504,
+_Static_assert(sizeof(struct linoxs_downcalls) == 1512,
 	       "linoxs_downcalls layout");
 _Static_assert(sizeof(struct linoxs_upcalls) == 352,
 	       "linoxs_upcalls layout");
