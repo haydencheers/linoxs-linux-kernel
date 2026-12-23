@@ -923,6 +923,11 @@ int os_memory_pressure_fd(void)
 	return linoxs_down->os_memory_pressure_fd();
 }
 
+int os_slept_fd(void)
+{
+	return linoxs_down->os_slept_fd();
+}
+
 int os_watch_fd(void)
 {
 	return linoxs_down->os_watch_fd();
