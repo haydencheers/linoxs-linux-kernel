@@ -26,7 +26,7 @@ void initial_jmpbuf_unlock(void);
 extern void initial_thread_cb(void (*proc)(void *), void *arg);
 extern void interrupt_end(void);
 extern int kmalloc_ok;
-extern int linux_main(int argc, char **argv, char **envp);
+extern void linux_main(int argc, char **argv, char **envp);
 extern int phys_mapping(unsigned long phys, unsigned long long *offset_out);
 extern void relay_signal(int sig, struct siginfo *si, struct uml_pt_regs *regs, void *mc);
 extern void report_enomem(void);

@@ -46,7 +46,7 @@ int puts(const char *s)
  */
 void linoxs_exit(int code)
 {
-	os_exit(code);
+	os_host_exit(code);
 }
 
 /* Only sbrk(0) is used: the first free address after the loaded image. */

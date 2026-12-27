@@ -651,9 +651,9 @@ int os_poll_fd(int fd, int for_write, int timeout_ms)
 	return linoxs_down->os_poll_fd(fd, for_write, timeout_ms);
 }
 
-void os_exit(int code)
+void os_host_exit(int code)
 {
-	linoxs_down->os_exit(code);
+	linoxs_down->os_host_exit(code);
 	__builtin_unreachable();
 }
 

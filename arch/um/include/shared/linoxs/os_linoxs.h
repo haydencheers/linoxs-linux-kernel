@@ -20,7 +20,7 @@ int os_console_write(int fd, const char *buf, int n);
 /* wait until fd is readable (for_write 0) or writable (1); timeout_ms -1 = forever; >0 ready, 0 timed out, -errno */
 int os_poll_fd(int fd, int for_write, int timeout_ms);
 /* end the host process with this exit status (libc exit: flushes, runs atexit) */
-void os_exit(int code) __attribute__((noreturn));
+void os_host_exit(int code) __attribute__((noreturn));
 /* replaces sbrk(0): first free address after the loaded kernel image, page aligned */
 unsigned long os_brk_start(void);
 /* replaces get_top_address(envp): end of the address range reserved for the kernel (image, physmem, vmalloc) */

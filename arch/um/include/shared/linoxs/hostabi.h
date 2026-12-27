@@ -19,7 +19,7 @@
 #ifndef LINOXS_HOSTABI_H
 #define LINOXS_HOSTABI_H
 
-#define LINOXS_HOSTABI_VERSION 13
+#define LINOXS_HOSTABI_VERSION 14
 
 /* Types from arch/um/include/shared; the host build provides the same
  * definitions (host/include/linoxs/um_types.h). */
@@ -210,7 +210,7 @@ struct linoxs_downcalls {
 	int (*os_tty_restore)(int fd, const void *buf, int len);
 	int (*os_console_write)(int fd, const char *buf, int n);
 	int (*os_poll_fd)(int fd, int for_write, int timeout_ms);
-	void (*os_exit)(int code);
+	void (*os_host_exit)(int code);
 	unsigned long (*os_brk_start)(void);
 	unsigned long (*os_top_address)(void);
 	int (*os_vm_init)(int phys_fd, unsigned long long phys_size);
@@ -288,7 +288,7 @@ struct linoxs_upcalls {
 	int (*kernel_setjmp)(void *buf);
 	void (*kfree)(const void *p);
 	int *kmalloc_ok;
-	int (*linux_main)(int argc, char **argv, char **envp);
+	void (*linux_main)(int argc, char **argv, char **envp);
 	void (*panic_str)(const char *msg) __attribute__((noreturn));
 	int (*phys_mapping)(unsigned long phys, unsigned long long *offset_out);
 	void (*relay_signal)(int sig, struct siginfo *si, struct uml_pt_regs *regs, void *mc);
